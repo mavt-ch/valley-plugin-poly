@@ -19,7 +19,7 @@ function savedCamera(): CameraState | null {
   return value && Array.isArray(value.position) && Array.isArray(value.target) ? value : null
 }
 
-export interface CityStageProps {
+interface CityStageProps {
   /** The ETH building to highlight, with its floor when one is chosen. */
   area: SceneArea | null
   /** Bumped when the page should fly to `area` again; `close` comes nearer (a floor is shown). */

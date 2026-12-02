@@ -10,8 +10,8 @@ import type { TileBuilding } from './tileFormat'
 /** A polygon in LV95: outer ring, then holes; each point [east, north]. */
 export type Lv95Polygon = [number, number][][]
 
-export const MIN_SHARE = 0.5
-export const MIN_COVER = 0.3
+const MIN_SHARE = 0.5
+const MIN_COVER = 0.3
 /** Square metres inside the outline below which a building only touches it. */
 const MIN_INSIDE = 1
 const SURFACE_ROOF = 1
@@ -24,7 +24,7 @@ export interface TileTriangles {
   point(vertex: number): [number, number]
 }
 
-export interface Overlap {
+interface Overlap {
   /** Part of the building's footprint that lies inside the outline, 0 to 1. */
   share: number
   /** Part of the outline that the building's footprint covers, 0 to 1. */
@@ -33,7 +33,7 @@ export interface Overlap {
   inside: number
 }
 
-export interface Bounds { minX: number; minY: number; maxX: number; maxY: number }
+interface Bounds { minX: number; minY: number; maxX: number; maxY: number }
 
 export function boundsOfLv95(polygons: Lv95Polygon[]): Bounds | null {
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity

@@ -12,8 +12,8 @@ import type { CampusMap, CampusMapOptions } from './mapIsland'
 /** Room colours by kind, shared by the 2D map, the 3D floor and the legend. */
 export const ROOM_COLORS: Record<RoomKind, string> = { teaching: '#4a90d9', lab: '#9a6dd7', office: '#4caf72', circulation: '#b9bdc2', toilet: '#3fb8c6', service: '#8d9298', other: '#e09a3e' }
 /** The picked room's ground on a 3D floor, under its accent hatching: light, so the stripes stand out on any kind. */
-export const ROOM_PICKED = '#f1f0ec'
-export const ROOM_KINDS: RoomKind[] = ['teaching', 'lab', 'office', 'circulation', 'toilet', 'service', 'other']
+const ROOM_PICKED = '#f1f0ec'
+const ROOM_KINDS: RoomKind[] = ['teaching', 'lab', 'office', 'circulation', 'toilet', 'service', 'other']
 
 type Island = { createCampusMap(options: CampusMapOptions): CampusMap }
 /** The 2D map on screen, for the page's zoom buttons. */
@@ -21,7 +21,7 @@ let activeMap: CampusMap | null = null
 const islands = new WeakMap<Document, Promise<Island>>()
 
 /** Loads the 2D engine into the page's own document once (see `mapIsland.ts`). */
-export function loadIsland(document: Document): Promise<Island> {
+function loadIsland(document: Document): Promise<Island> {
   const existing = islands.get(document)
   if (existing) return existing
   const pending = new Promise<Island>((resolve, reject) => {
@@ -43,12 +43,12 @@ export function loadIsland(document: Document): Promise<Island> {
 const toLv95 = (polygons: Polygon[]): Lv95Polygon[] => polygons.map(polygon => polygon.map(ring => ring.map(([longitude, latitude]) => wgs84ToLv95(latitude, longitude))))
 
 /** The ETH building whose outline contains an LV95 point, if any. */
-export function buildingAt(point: [number, number], outlines: { code: string; polygons: Lv95Polygon[] }[]): string | null {
+function buildingAt(point: [number, number], outlines: { code: string; polygons: Lv95Polygon[] }[]): string | null {
   return outlines.find(outline => outline.polygons.some(polygon => insidePolygon(point, polygon)))?.code ?? null
 }
 
 /** Default 2D frames: the selected building's campus, else ETH Zentrum. */
-export function campusBounds(campus: 'zentrum' | 'hoengg'): [number, number, number, number] {
+function campusBounds(campus: 'zentrum' | 'hoengg'): [number, number, number, number] {
   const list = BUILDINGS.filter(building => building.campus === campus)
   const lons = list.map(building => building.center[0]), lats = list.map(building => building.center[1])
   return [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)]

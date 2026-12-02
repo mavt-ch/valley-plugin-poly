@@ -36,9 +36,9 @@ const PARTS = '.parts'
  * Share passwords live in Valley's encrypted credential store, never in settings: one entry per share token holding
  * `anonymous:<password>` in base64, sent as HTTP Basic to Nextcloud's public WebDAV (the user name is ignored there).
  */
-export const CREDENTIAL_STORE: PluginCredentialStore = { file: 'polybox-credentials.json', valueField: 'value' }
+const CREDENTIAL_STORE: PluginCredentialStore = { file: 'polybox-credentials.json', valueField: 'value' }
 const ENDPOINTS: PluginSocketEndpoint[] = [{ host: 'polybox.ethz.ch', port: 443, security: 'tls' }]
-export const credentialName = (token: string) => `polybox.${token}`
+const credentialName = (token: string) => `polybox.${token}`
 const PENDING = (token: string) => `polybox.pending.${token}`
 const utf8 = new TextEncoder()
 export const basicValue = (password: string) => { let binary = ''; for (const byte of utf8.encode(`anonymous:${password}`)) binary += String.fromCharCode(byte); return btoa(binary) }

@@ -13,18 +13,18 @@ export const ELINK_STOPS = {
 } as const
 /** The stops whose stationboards hold every eLink run's first departure. */
 export const ELINK_BOARDS = [ELINK_STOPS.zentrum, ELINK_STOPS.hoengg, ELINK_STOPS.hb] as const
-export const ELINK_HOST = 'transport.opendata.ch'
-export const ELINK_LINE = 'E'
+const ELINK_HOST = 'transport.opendata.ch'
+const ELINK_LINE = 'E'
 /** The most departures transport.opendata.ch answers per request (a larger limit is refused). */
 export const ELINK_PAGE = 420
 /** At most this many pages per stop and day (a full day at ETH Hönggerberg takes two). */
 export const ELINK_MAX_PAGES = 5
 
 /** Zentrum → Hönggerberg, Hönggerberg → Zentrum, and the HB runs (mornings to, evenings from Hönggerberg). */
-export type Direction = 'toHoengg' | 'toZentrum' | 'fromHb' | 'toHb'
-export const DIRECTIONS: Direction[] = ['toHoengg', 'toZentrum', 'fromHb', 'toHb']
+type Direction = 'toHoengg' | 'toZentrum' | 'fromHb' | 'toHb'
+const DIRECTIONS: Direction[] = ['toHoengg', 'toZentrum', 'fromHb', 'toHb']
 
-export type ElinkStop = { id: string; name: string; time: string }
+type ElinkStop = { id: string; name: string; time: string }
 export type Departure = {
   trip: string
   /** The line as the service names it ("E"). */
@@ -82,7 +82,7 @@ export function directionOf(from: string, terminal: string): Direction | null {
 }
 
 /** "Zürich, ETH Hönggerberg" → "ETH Hönggerberg". */
-export const stopName = (name: string) => name.replace(/^Zürich,\s*/, '')
+const stopName = (name: string) => name.replace(/^Zürich,\s*/, '')
 
 /** The eLink departures of one stationboard page on `date`, each with its direction. */
 export function parseStationboard(body: unknown, date: string): (Departure & { direction: Direction })[] {

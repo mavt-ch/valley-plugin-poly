@@ -86,7 +86,6 @@ export const VIEWS_CSS = `
 .poly-note { padding: 8px 10px; color: var(--text-secondary); font-size: var(--small-font-size); }
 .poly-page .poly-note { padding: 8px 2px; }
 .poly-note.error { color: var(--tint-red-text, var(--text-secondary)); }
-.poly-campus { padding: 10px 8px 2px; color: var(--text-tertiary, var(--text-secondary)); font-size: var(--smaller-font-size); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
 /* Place rows follow Email's message list (full width, no inset or rounding, a hairline between rows) and Contacts' selection (accent tint, accent name). */
 .poly-place { display: grid; grid-template-columns: minmax(0, 1fr) max-content; align-items: baseline; gap: 2px 8px; width: 100%; box-sizing: border-box; margin: 0; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--border-light); border-radius: 0; background: transparent; color: var(--text-color); font: inherit; text-align: left; cursor: pointer; transition: background-color 120ms ease-out; }
 .poly-place:hover { background: color-mix(in srgb, var(--title-color) 5%, transparent); }
@@ -198,8 +197,8 @@ const CAMPUS_ICONS: Record<Campus, Shapes> = {
  * predecessor, Zürich 3D, as `city`. Their order is the user's (26 Nov): the hidden `tabOrder` setting.
  */
 export type Mode = 'elink' | 'menu' | 'campus' | 'news' | 'polybox'
-export const MODES: Mode[] = ['elink', 'menu', 'campus', 'news', 'polybox']
-export const MODE_ICONS: Record<Mode, Shapes> = { elink: BUS_ICON, menu: DISH, campus: CAMPUS_ICONS.eth, news: NEWS_ICON, polybox: POLYBOX_ICON }
+const MODES: Mode[] = ['elink', 'menu', 'campus', 'news', 'polybox']
+const MODE_ICONS: Record<Mode, Shapes> = { elink: BUS_ICON, menu: DISH, campus: CAMPUS_ICONS.eth, news: NEWS_ICON, polybox: POLYBOX_ICON }
 /** The catalog key of a feature's name. */
 export const modeTitleKey = (mode: Mode) => mode === 'campus' ? 'campusMap.title' : `${mode}.title`
 /** The saved tab order: every mode once, unknown or repeated entries dropped, missing ones appended in the default order. */
@@ -221,10 +220,10 @@ type Tag = 'favorites' | Campus
 const TAGS: Tag[] = ['favorites', ...CAMPUSES]
 const TAG_ICONS: Record<Tag, Shapes> = { favorites: STAR, ...CAMPUS_ICONS }
 const TAG_COLORS: Record<Tag, string> = { favorites: 'palette:yellow', eth: 'palette:primary-blue', hoengg: 'palette:green', uzh: 'palette:violet' }
-/** The diet filters in the menu's two groups: what the dish is, then what it leaves out. */
 /** Whose prices the cards show: every price, or one group's. */
 type PriceShown = 'all' | PriceGroup
 const PRICE_CHOICES: PriceShown[] = ['all', 'students', 'internal', 'external']
+/** The diet filters in the menu's two groups: what the dish is, then what it leaves out. */
 const FILTER_KEYS = [['vegetarian', 'onlyVegetarian'], ['vegan', 'onlyVegan'], ['glutenFree', 'onlyGlutenFree'], ['lactoseFree', 'onlyLactoseFree']] as const
 
 type State<T> = { data: T | null; error: string; loading: boolean }

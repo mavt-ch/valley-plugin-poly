@@ -4,7 +4,7 @@
  * is read from its own ethz.ch page into plain blocks; nothing is made up or rewritten.
  */
 
-export const NEWS_HOST = 'ethz.ch'
+const NEWS_HOST = 'ethz.ch'
 export type NewsFeed = 'news' | 'zukunftsblog' | 'globe' | 'media'
 export const NEWS_FEEDS: NewsFeed[] = ['news', 'zukunftsblog', 'globe', 'media']
 /** The `tag` each feed adds to ETH's news feed address; the whole news feed has none. */
@@ -173,7 +173,7 @@ export function parseArticle(html: string, url: string): NewsArticle | null {
 type Frame = { tag: string; skip: boolean; kind?: 'box' | 'figure' | 'video' | 'links' }
 
 /** The article body as blocks, read with a small tag scanner (the backend has no DOM). */
-export function parseBlocks(html: string, base: string): Block[] {
+function parseBlocks(html: string, base: string): Block[] {
   const root: Block[] = []
   const boxes: Block[][] = [root]
   const out = () => boxes[boxes.length - 1]
@@ -298,7 +298,6 @@ export function parseBlocks(html: string, base: string): Block[] {
 
 /** The Saved folder beside the four feeds: a source of the News tab, chosen in the same `newsFeed` setting. */
 export type NewsSource = NewsFeed | 'saved'
-export const SAVED: NewsSource = 'saved'
 export const newsSourceOf = (value: unknown): NewsSource => value === 'saved' ? 'saved' : newsFeedOf(value)
 /** At most this many saved articles; saving one more drops the oldest saved. */
 export const MAX_SAVED = 500

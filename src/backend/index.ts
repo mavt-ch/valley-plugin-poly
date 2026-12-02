@@ -19,7 +19,7 @@ const IMAGE_TTL = 6 * 3_600_000
 const MAX_IMAGES = 120
 const MAX_PARALLEL = 2
 /** The host refuses a request that asks for more than 4 MiB. */
-export const MAX_RESPONSE_BYTES = 4 * 1024 * 1024
+const MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 const LANGUAGES = new Set(['de', 'en'])
 
 function input(value: unknown): Record<string, unknown> {

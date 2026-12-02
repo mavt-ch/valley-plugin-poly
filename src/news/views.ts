@@ -23,7 +23,7 @@ const FEED_ICONS: Record<NewsFeed, Shapes> = {
 }
 const FEED_COLORS: Record<NewsFeed, string> = { news: 'palette:primary-blue', zukunftsblog: 'palette:orange', globe: 'palette:teal', media: 'palette:rose' }
 /** The Saved folder's glyph: a bookmark, outlined while an article is not saved and filled once it is. */
-export const BOOKMARK_ICON: Shapes = ['M7 3.5h10A1.5 1.5 0 0 1 18.5 5v15.5L12 16.3l-6.5 4.2V5A1.5 1.5 0 0 1 7 3.5z']
+const BOOKMARK_ICON: Shapes = ['M7 3.5h10A1.5 1.5 0 0 1 18.5 5v15.5L12 16.3l-6.5 4.2V5A1.5 1.5 0 0 1 7 3.5z']
 const SAVED_COLOR = 'palette:violet'
 const SEARCH: Shapes = ['M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13', 'M20 20l-4.8-4.8']
 const CLOSE: Shapes = ['M6 6l12 12', 'M18 6L6 18']
@@ -33,7 +33,7 @@ const TAB: Shapes = ['M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2
 const PLAY: Shapes = ['M9 7.5v9l7.5-4.5z']
 const CHEVRON: Shapes = ['M9 6l6 6-6 6']
 /** The tag filter beside the search: a price-tag label with its hole. */
-export const TAG_ICON: Shapes = ['M3.5 4.5v6.3a1 1 0 0 0 .3.7l8.7 8.7a1.5 1.5 0 0 0 2.1 0l5.3-5.3a1.5 1.5 0 0 0 0-2.1L11.2 4.1a1 1 0 0 0-.7-.3H4.3a.8.8 0 0 0-.8.7z', 'M8 8.5h.01']
+const TAG_ICON: Shapes = ['M3.5 4.5v6.3a1 1 0 0 0 .3.7l8.7 8.7a1.5 1.5 0 0 0 2.1 0l5.3-5.3a1.5 1.5 0 0 0 0-2.1L11.2 4.1a1 1 0 0 0-.7-.3H4.3a.8.8 0 0 0-.8.7z', 'M8 8.5h.01']
 /** Articles of the last seven days count as new; each tag's tooltip says how many its feed has. */
 const RECENT = 7 * 86_400_000
 

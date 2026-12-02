@@ -2,9 +2,9 @@
  * Parsers for ETH's public campus-map services, which the backend reads: building outlines
  * (Facilities), floors (Levels) and rooms (Units). No building list here, so the backend bundle stays small.
  */
-export const BUILDING_CODE = /^[A-Z0-9]{1,6}$/
+const BUILDING_CODE = /^[A-Z0-9]{1,6}$/
 export const LEVEL_ID = /^ETH\.[A-Z0-9]{1,6}\.[A-Z0-9]{1,6}$/
-export const ARCGIS_HOST = 'arcgis-prd-web.ethz.ch'
+const ARCGIS_HOST = 'arcgis-prd-web.ethz.ch'
 const SERVICES = `https://${ARCGIS_HOST}/server/rest/services`
 export const FACILITIES_URL = `${SERVICES}/EGDB_EN/Facilities_EN/FeatureServer/5/query`
 export const LEVELS_URL = `${SERVICES}/EGDB_EN/Levels_EN/FeatureServer/2/query`

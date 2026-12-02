@@ -31,29 +31,27 @@ export function registerCity(api: PluginBackendApi): () => void {
   const storage = api.storage as unknown as ByteStorage
   const opened: string[] = []
   // A folder the host refuses (missing, or behind a symbolic link) is no installed model: the UI then uses the packaged one.
-  const find = async (): Promise<{ handle: string; folder: string } | null> => {
-    for (const folder of [MODEL_FOLDER]) {
-      const handle = await api.storage.open({ area: 'metadata', path: folder, kind: 'directory', mode: 'read' }).then(grant => grant.handle, () => null)
-      if (!handle) continue
-      const entry = await api.storage.stat({ handle, path: 'index.json' }).catch(() => null)
-      if (entry?.kind === 'file') { opened.push(handle); return { handle, folder } }
-      await api.storage.close(handle).catch(() => {})
-    }
+  const find = async (): Promise<string | null> => {
+    const handle = await api.storage.open({ area: 'metadata', path: MODEL_FOLDER, kind: 'directory', mode: 'read' }).then(grant => grant.handle, () => null)
+    if (!handle) return null
+    const entry = await api.storage.stat({ handle, path: 'index.json' }).catch(() => null)
+    if (entry?.kind === 'file') { opened.push(handle); return handle }
+    await api.storage.close(handle).catch(() => {})
     return null
   }
-  let model: Promise<{ handle: string; folder: string } | null> | null = null
+  let model: Promise<string | null> | null = null
   const located = () => (model ??= find().then(value => { if (!value) model = null; return value }, error => { model = null; throw error }))
   const offs = [
     api.rpc.handle('model.status', async () => {
       const found = await located()
-      return { installed: !!found, folder: `${found?.folder ?? MODEL_FOLDER}/` }
+      return { installed: !!found, folder: `${MODEL_FOLDER}/` }
     }),
     // One chunk of a model file: the bytes reach the UI as an ArrayBuffer (bytes mode), never as base64.
     api.rpc.handle('model.read', async raw => {
       const { path, offset } = request(raw)
       const found = await located()
       if (!found) throw new Error('modelMissing')
-      return toBuffer(await storage.readBytes({ handle: found.handle, path }, { offset, maxBytes: CHUNK_BYTES, encoding: 'bytes' }))
+      return toBuffer(await storage.readBytes({ handle: found, path }, { offset, maxBytes: CHUNK_BYTES, encoding: 'bytes' }))
     }),
   ]
   return () => {

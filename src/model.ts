@@ -4,7 +4,7 @@
  * (server-rendered pages whose embedded payload holds the dishes).
  */
 
-export type Source = 'eth' | 'uzh'
+type Source = 'eth' | 'uzh'
 /** The menu plan's campus tags: ETH Zentrum, ETH Hönggerberg and the UZH outlets. */
 export type Campus = 'eth' | 'hoengg' | 'uzh'
 export const CAMPUSES: Campus[] = ['eth', 'hoengg', 'uzh']
@@ -13,7 +13,7 @@ export type PriceGroup = 'students' | 'internal' | 'external'
 export type Climate = 'LOW' | 'MEDIUM' | 'HIGH'
 
 /** Who a price is for: one of the three groups, staff and students together, or every visitor. */
-export type PriceKind = PriceGroup | 'internalStudents' | 'all'
+type PriceKind = PriceGroup | 'internalStudents' | 'all'
 export type Price = { group: PriceKind; price: number }
 const PRICE_ORDER: PriceKind[] = ['students', 'internalStudents', 'internal', 'external', 'all']
 /** A dish's prices from students to guests, the order the card shows them in ("CHF 7.90 / 10.90 / 13.90"). */
@@ -42,24 +42,24 @@ export type Dish = {
   detail: string
 }
 export type DishDetail = { image: string; prices: Price[] }
-export type ServiceMenu = { service: Service; from: string; to: string; dishes: Dish[] }
-export type Hours = { from: string; to: string }
+type ServiceMenu = { service: Service; from: string; to: string; dishes: Dish[] }
+type Hours = { from: string; to: string }
 /** `hours` are the place's opening hours that day, when its source publishes them (ETH only). */
-export type DayMenu = { date: string; hours: Hours[]; services: ServiceMenu[] }
+type DayMenu = { date: string; hours: Hours[]; services: ServiceMenu[] }
 /** `place` is the building and floor (ETH) or the street address (UZH); `area` the UZH campus. */
 export type Location = { id: string; source: Source; campus: Campus; name: string; place: string; area: string; url: string; days: DayMenu[] }
 export type Outlet = { path: string; name: string; campus: string }
 
-export const ETH_HOST = 'idapps.ethz.ch'
+const ETH_HOST = 'idapps.ethz.ch'
 export const ETH_BASE = `https://${ETH_HOST}/cookpit-pub-services/v1`
 /** The client id ETH's own gastronomy page sends with every Cookpit request. */
 export const ETH_CLIENT = 'ethz-wcms'
-export const UZH_HOST = 'app.food2050.ch'
+const UZH_HOST = 'app.food2050.ch'
 export const UZH_ORGANISATION = 'universitat-zurich'
 /** Postcodes ETH's gastronomy page files under Hönggerberg (its own location rule). */
-export const HOENGGERBERG_POSTCODES = ['8093', '8049', '8053']
+const HOENGGERBERG_POSTCODES = ['8093', '8049', '8053']
 /** ETH's Oerlikon postcode; Basel is every 4xxx postcode. Everything else is Zentrum. */
-export const OERLIKON_POSTCODES = ['8050']
+const OERLIKON_POSTCODES = ['8050']
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 export const isDate = (value: unknown): value is string => typeof value === 'string' && DATE.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`))
@@ -95,10 +95,10 @@ const GROUPS: Record<number, PriceKind> = { 10: 'students', 11: 'internal', 12: 
 /** Cookpit's allergen code for gluten ("gluten wheat"). */
 const ETH_GLUTEN_CODE = 10
 /** food2050's allergen ids of the gluten cereals. */
-export const UZH_GLUTEN_IDS = ['cerealsContainingGluten', 'wheat', 'barley', 'rye', 'spelt', 'oat', 'oats', 'kamut']
+const UZH_GLUTEN_IDS = ['cerealsContainingGluten', 'wheat', 'barley', 'rye', 'spelt', 'oat', 'oats', 'kamut']
 /** Cookpit's allergen code for milk ("milk, lactose") and food2050's milk ids. */
 const ETH_MILK_CODE = 16
-export const UZH_MILK_IDS = ['milk', 'lactose']
+const UZH_MILK_IDS = ['milk', 'lactose']
 
 // ── ETH (Cookpit) ────────────────────────────────────────────────────────────
 
@@ -114,7 +114,7 @@ export function parseEthFacilities(body: unknown): EthFacility[] {
   })
 }
 
-export type EthZone = 'zentrum' | 'hoenggerberg' | 'oerlikon' | 'basel'
+type EthZone = 'zentrum' | 'hoenggerberg' | 'oerlikon' | 'basel'
 /** ETH's own location rule by postcode: Hönggerberg, Oerlikon and Basel by their postcodes, Zentrum for the rest. */
 export function ethZone(facility: EthFacility): EthZone {
   if (HOENGGERBERG_POSTCODES.includes(facility.postcode)) return 'hoenggerberg'
@@ -312,7 +312,7 @@ export function parseUzhOutlets(html: string): Outlet[] {
   })
 }
 
-export type UzhCategory = { slug: string; service: Service }
+type UzhCategory = { slug: string; service: Service }
 export type UzhOutletPage = { name: string; place: string; categories: UzhCategory[] }
 
 export function parseUzhOutlet(html: string): UzhOutletPage | null {

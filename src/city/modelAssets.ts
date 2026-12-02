@@ -16,7 +16,7 @@ const received = new Map<string, (data: string) => void>()
 const loads = new Map<string, Promise<ArrayBuffer>>()
 
 /** Installs the scripts' callback on a window: it hands each file to the load waiting for exactly that path. */
-export function installModelReceiver(view: Window): void {
+function installModelReceiver(view: Window): void {
   const target = view as unknown as Record<string, unknown>
   if (typeof target[MODEL_CALLBACK] === 'function') return
   target[MODEL_CALLBACK] = (path: unknown, data: unknown) => {

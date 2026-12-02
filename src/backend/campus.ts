@@ -7,9 +7,9 @@ import { FACILITIES_URL, LEVELS_URL, LEVEL_ID, PAGE_SIZE, UNITS_URL, exceeded, p
  * buildings in quiet greys without points of interest. Tiles exist up to zoom 16; the map enlarges them above.
  * CARTO's blank tiles answer "API key required", OpenStreetMap's standard tiles are full of symbols.
  */
-export const TILE_HOST = 'server.arcgisonline.com'
+const TILE_HOST = 'server.arcgisonline.com'
 const TILE_CLIENT = 'Valley-Poly (ETH campus map plugin)'
-export const MAX_ZOOM = 16
+const MAX_ZOOM = 16
 const LIST_TTL = 12 * 3_600_000
 const MAX_TILES = 400
 const TILE_PARALLEL = 6

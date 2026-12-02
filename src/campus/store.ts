@@ -6,7 +6,7 @@ import { LEVEL_ID, type Level, type Outline, type Room, type RoomQuery } from '.
 import type { CampusCamera } from './mapIsland'
 
 /** The campus page's two views: the 2D campus map and the 3D city model. */
-export type CampusView = 'map' | '3d'
+type CampusView = 'map' | '3d'
 type Status = 'idle' | 'loading' | 'ready' | 'error'
 
 export interface CampusState {
@@ -40,7 +40,7 @@ export function updateCampus(patch: Partial<CampusState>): void {
   state = { ...state, ...patch }
   for (const listener of listeners) listener()
 }
-export function subscribeCampus(listener: () => void): () => void {
+function subscribeCampus(listener: () => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
 }
@@ -150,9 +150,8 @@ export function selectLevel(level: string): void {
   if (level) loadRooms(level)
 }
 
-/** Switches the page between the 2D map and 3D, framing the selection; `title` also brings the page to the front. */
 /** A viewing distance in metres as a 2D zoom level (450 m ≈ 17, 900 m ≈ 16). */
-export const zoomForDistance = (distance: number): number => Math.min(Math.max(17 - Math.log2(Math.max(distance, 50) / 450), 13), 19)
+const zoomForDistance = (distance: number): number => Math.min(Math.max(17 - Math.log2(Math.max(distance, 50) / 450), 13), 19)
 
 /** Shows a Zürich place in the view on screen: the 3D camera flies there in 3D, the 2D map in 2D; the page comes to the front. */
 export function showPlace(place: { latitude: number; longitude: number; distance: number }, title: string, view: CampusView): void {
@@ -168,8 +167,7 @@ export function showPlace(place: { latitude: number; longitude: number; distance
   if (!campusTabIsActive()) openCampus(title)
 }
 
-export function setCampusView(view: CampusView, title?: string): void {
+export function setCampusView(view: CampusView): void {
   void api.settings.set('campusView', view)
   updateCampus({ focus: state.focus + 1, focusOn: readSelection().building?.code ?? null })
-  if (title && !campusTabIsActive()) openCampus(title)
 }

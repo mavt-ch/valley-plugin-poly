@@ -7,8 +7,8 @@
 import type { PolyboxLink } from './model'
 
 export type PolyboxFolder = { id: string; name: string; parent?: string }
-export const MAX_DEPTH = 3
-export const MAX_FOLDERS = 200
+const MAX_DEPTH = 3
+const MAX_FOLDERS = 200
 export const MAX_FOLDER_NAME = 120
 const FOLDER_ID = /^f-[a-z0-9]{6,32}$/
 
@@ -46,7 +46,7 @@ export function depthOf(folders: PolyboxFolder[], id: string): number {
 }
 
 /** The folder and every folder below it. */
-export function subtree(folders: PolyboxFolder[], id: string): Set<string> {
+function subtree(folders: PolyboxFolder[], id: string): Set<string> {
   const ids = new Set([id])
   for (let grown = true; grown;) {
     grown = false
@@ -81,7 +81,7 @@ export function treeRows(folders: PolyboxFolder[], links: PolyboxLink[], collaps
   return rows
 }
 
-export type DropTarget = { kind: 'folder'; id: string } | { kind: 'link'; url: string } | { kind: 'root' }
+type DropTarget = { kind: 'folder'; id: string } | { kind: 'link'; url: string } | { kind: 'root' }
 export type Drop = { place: 'before' | 'after' | 'into'; target: DropTarget }
 
 const container = (target: DropTarget, folders: PolyboxFolder[], links: PolyboxLink[], place: Drop['place']): string | undefined | null => {

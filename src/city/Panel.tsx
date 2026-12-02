@@ -4,7 +4,7 @@ import { loadModel, useCity } from './store'
 import { formatDate, formatMetres, formatNumber } from './format'
 import { MissingModel } from './MissingModel'
 
-export const SOURCE_PAGE = 'https://www.stadt-zuerich.ch/de/planen-und-bauen/bauvorschriften-und-planerische-grundlagen/planbezug-datenbezug/3d-stadtmodell.html'
+const SOURCE_PAGE = 'https://www.stadt-zuerich.ch/de/planen-und-bauen/bauvorschriften-und-planerische-grundlagen/planbezug-datenbezug/3d-stadtmodell.html'
 
 /** The 3D city tab in the right sidebar's Properties: the clicked LoD2 building and the model facts. */
 export function CityProperties() {

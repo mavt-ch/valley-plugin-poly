@@ -21,7 +21,7 @@ export interface SceneArea {
   focus?: Lv95Polygon[] | null
 }
 
-export interface SceneEvents {
+interface SceneEvents {
   read(path: string, size?: number): Promise<ArrayBuffer>
   onTiles(loaded: number, loading: number): void
   /** `at` is the clicked spot in LV95, just inside the building. */
@@ -82,7 +82,7 @@ function fix(mesh: Mesh, matrix: Matrix4): Mesh {
   return mesh
 }
 
-export function parseCssColor(value: string, fallback: string): Color {
+function parseCssColor(value: string, fallback: string): Color {
   const text = value.trim()
   const srgb = text.match(/^color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)/)
   if (srgb) return new Color(Number(srgb[1]), Number(srgb[2]), Number(srgb[3]))
@@ -92,7 +92,7 @@ export function parseCssColor(value: string, fallback: string): Color {
   return new Color(fallback)
 }
 
-export function luminance(color: Color): number {
+function luminance(color: Color): number {
   return 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b
 }
 

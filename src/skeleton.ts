@@ -39,7 +39,7 @@ export const SKELETON_CSS = `
 
 /** The widths a list of skeleton rows cycles through, so the rows do not look stamped. */
 const WIDTHS = [62, 48, 74, 55, 68, 42]
-export const skeletonWidth = (index: number) => `${WIDTHS[index % WIDTHS.length]}%`
+const skeletonWidth = (index: number) => `${WIDTHS[index % WIDTHS.length]}%`
 
 export function createSkeletons(React: ValleyPluginApi['React']) {
   const h = React.createElement

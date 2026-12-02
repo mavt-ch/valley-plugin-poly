@@ -15,7 +15,7 @@ const MAX_LOADED = 96
 const MAX_WANTED = 64
 const PARALLEL = 4
 
-export interface GroundMapOptions {
+interface GroundMapOptions {
   scene: Scene
   win: Window
   toScene(east: number, north: number, height: number): Vector3

@@ -5,7 +5,7 @@ import { getState, subscribe, type CityState } from './store'
 import { formatDate, formatMetres, formatNumber } from './format'
 
 export const FOOTER_ITEMS = ['building', 'tiles', 'buildings', 'date'] as const
-export const FOOTER_DEFAULTS = ['building', 'tiles']
+const FOOTER_DEFAULTS = ['building', 'tiles']
 
 /**
  * The details of the open page (2 Dec, on request): nothing outside the campus map; on it the building, the clicked LoD2

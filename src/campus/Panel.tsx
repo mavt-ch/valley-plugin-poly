@@ -9,7 +9,7 @@ const svg = (paths: string[], extra?: Record<string, unknown>) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...extra}>{paths.map(d => <path key={d} d={d} />)}</svg>
 )
 /** The campus map's icon: a location pin (the tab, the rows and the page). */
-export const PIN = ['M19 10c0 4.6-7 11-7 11s-7-6.4-7-11a7 7 0 0 1 14 0Z', 'M9.5 10a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0']
+const PIN = ['M19 10c0 4.6-7 11-7 11s-7-6.4-7-11a7 7 0 0 1 14 0Z', 'M9.5 10a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0']
 const SEARCH = ['M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13', 'M20 20l-4.8-4.8']
 const CLOSE = ['M18 6 6 18', 'M6 6l12 12']
 const CHEVRON = ['M9 6l6 6-6 6']

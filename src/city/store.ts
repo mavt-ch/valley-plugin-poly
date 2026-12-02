@@ -6,7 +6,7 @@ import { ModelAssetMissing, readPackagedModelFile } from './modelAssets'
 import { uiText } from './localization'
 
 export type ColorMode = 'surfaces' | 'height'
-export type ModelStatus = 'loading' | 'missing' | 'ready' | 'error'
+type ModelStatus = 'loading' | 'missing' | 'ready' | 'error'
 
 export interface SelectedBuilding {
   egid: string | null
@@ -20,7 +20,6 @@ export interface SelectedBuilding {
 export interface CityState {
   status: ModelStatus
   error: string | null
-  folder: string
   index: TileIndex | null
   selected: SelectedBuilding | null
   loadedTiles: number
@@ -36,7 +35,6 @@ const listeners = new Set<() => void>()
 let state: CityState = {
   status: 'loading',
   error: null,
-  folder: 'plugins/data/poly/model/',
   index: null,
   selected: null,
   loadedTiles: 0,
@@ -107,19 +105,18 @@ export function loadModel(force = false): Promise<void> {
   update({ status: 'loading', error: null })
   loading = (async () => {
     try {
-      const status = await api.backend.call<{ installed: boolean; folder: string }>('model.status').catch(() => null)
+      const status = await api.backend.call<{ installed: boolean }>('model.status').catch(() => null)
       source = status?.installed ? 'realm' : 'package'
-      const folder = status?.installed ? status.folder : 'runtime/assets/model/'
       let bytes: ArrayBuffer
       try {
         bytes = source === 'realm' ? await readRealmModelFile('index.json') : await readPackagedModelFile('index.json')
       } catch (error) {
-        if (error instanceof ModelAssetMissing) { update({ status: 'missing', folder, index: null }); return }
+        if (error instanceof ModelAssetMissing) { update({ status: 'missing', index: null }); return }
         throw error
       }
       const index: unknown = JSON.parse(new TextDecoder().decode(bytes))
       if (!isTileIndex(index)) throw new Error('index.json is not a Zürich 3D model index')
-      update({ status: 'ready', index, folder })
+      update({ status: 'ready', index })
     } catch (error) {
       update({ status: 'error', error: unreadable(error).message })
     }

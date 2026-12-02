@@ -36,8 +36,8 @@ export const POLYBOX_DATA = 'plugins/data/poly/polybox'
 export const keptPath = (token: string, path: string) => [token, ...path.split('/').filter(Boolean).map(realmSegment)].join('/')
 
 export type SortKey = 'name' | 'created' | 'modified' | 'size'
-export type FileSort = { key: SortKey; dir: 'asc' | 'desc' }
-export const DEFAULT_SORT: FileSort = { key: 'name', dir: 'asc' }
+type FileSort = { key: SortKey; dir: 'asc' | 'desc' }
+const DEFAULT_SORT: FileSort = { key: 'name', dir: 'asc' }
 const SORT_KEYS: SortKey[] = ['name', 'created', 'modified', 'size']
 /** The saved column sort, else name ascending. */
 export function sortOf(value: unknown): FileSort {
@@ -68,8 +68,8 @@ export function shareTitle(html: string): string {
   return match ? decodeEntities(match[1]).replace(/\s+/g, ' ').trim().slice(0, MAX_NAME) : ''
 }
 export const MAX_LINKS = 200
-export const MAX_NAME = 200
-export const MAX_URL = 2000
+const MAX_NAME = 200
+const MAX_URL = 2000
 
 const SHARE = /^https:\/\/polybox\.ethz\.ch\/(?:index\.php\/)?s\/([A-Za-z0-9]{6,64})(?:[/?#]\S*)?$/
 const URL_IN_TEXT = /(?:https?:\/\/|(?=polybox\.ethz\.ch\/))\S+/i
