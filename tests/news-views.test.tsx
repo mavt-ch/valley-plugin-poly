@@ -170,11 +170,14 @@ describe('ETH News views', () => {
     expect((container.querySelector('.search-field-input') as HTMLInputElement).value).toBe('')
     expect([...container.querySelectorAll('.news-row')].map(row => row.getAttribute('data-article'))).toEqual([ARTICLE_URL])
     expect(button.className).toContain('filtered')
+    // While a tag filters, the rows show only it.
+    expect([...container.querySelectorAll('.news-row .news-topic')].map(tag => tag.textContent)).toEqual(['D-MAVT'])
     // A chip in a row toggles its tag too; tags add up: an article with any chosen tag is listed.
     fireEvent.click(container.querySelector(`[data-article="${ARTICLE_URL}"] .news-topic.on`)!)
     await settle()
     expect(settings.newsTags).toEqual([])
     expect(container.querySelectorAll('.news-row')).toHaveLength(3)
+    expect([...container.querySelectorAll(`[data-article="${ARTICLE_URL}"] .news-topic`)].map(tag => tag.textContent)).toEqual(['Research', 'D-MAVT', 'Innovation & Industry'])
   })
 
   it('searches every word and counts the last seven days as new', () => {

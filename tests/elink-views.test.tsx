@@ -38,6 +38,18 @@ const rows = (element: HTMLElement) => [...element.querySelectorAll('.elink-row'
 afterEach(() => { cleanup(); vi.useRealTimers() })
 
 describe('eLink views', () => {
+  it('draws departure rows until the day arrives', async () => {
+    for (const view of ['panel', 'page'] as const) {
+      const { container } = harness(view, new Date(2026, 10, 26, 7, 40))
+      const skeleton = container.querySelector('[role="status"][aria-busy="true"]')!
+      expect(skeleton.getAttribute('aria-label')).toBe('Loading the eLink timetable…')
+      expect(skeleton.querySelectorAll('.elink-group')).toHaveLength(view === 'panel' ? 2 : 4)
+      await settle()
+      expect(container.querySelector('.poly-skel')).toBeNull()
+      cleanup()
+    }
+  })
+
   it('lists every direction like a departure board: line, destination, time and minutes', async () => {
     const { calls, container } = harness('panel', new Date(2026, 10, 26, 7, 40))
     await settle()

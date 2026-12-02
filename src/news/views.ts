@@ -6,6 +6,8 @@
  * The feed is shared by both through the hidden `newsFeed` setting; the language follows Valley's (de, else en).
  */
 import type { ValleyPluginApi } from '@valley/plugin-sdk'
+import { createInfo } from '../info'
+import { titleTab } from '../titles'
 import { paletteCssContrast, paletteCssValue } from '@valley/plugin-sdk/palette'
 import { NEWS_FEEDS, NEWS_INSTANCE, articleInstance, articleOf, isArticleUrl, isSaved, newsSourceOf, savedArticle, savedEntry, savedOf, withSaved, withoutSaved, type Block, type Inline, type NewsArticle, type NewsEntry, type NewsFeed, type NewsSource, type Picture, type SavedArticle } from './model'
 
@@ -482,13 +484,13 @@ export function createNewsViews(api: ValleyPluginApi, t: (key: string) => string
     }))
     : null
 
-  /** An article row: title and date, the description, then its tags. */
+  /** An article row: title and date, the description, then its tags; while tags filter the list, only those (2 Dec, on request). */
   function Row({ entry, active, refresh, chosen }: { entry: NewsEntry; active: boolean; refresh: () => void; chosen: string[] }): Node {
     return h('button', { type: 'button', className: `news-row${active ? ' active' : ''}`, 'data-article': entry.url, 'aria-current': active ? 'page' : undefined, title: entry.author ? `${entry.title}\n${entry.author}` : entry.title, ...clickProps(entry, refresh) },
       h('span', { className: 'news-row-title' }, entry.title),
       h('span', { className: `news-row-date${isRecent(entry.published) ? ' new' : ''}`, title: longDate(entry.published) }, shortDate(entry.published)),
       entry.summary ? h('span', { className: 'news-row-summary' }, entry.summary) : null,
-      h(Tags, { topics: entry.topics, line: true, chosen }))
+      h(Tags, { topics: chosen.length ? entry.topics.filter(topic => chosen.includes(topic)) : entry.topics, line: true, chosen }))
   }
 
   /** A row of the Saved folder: the feed's row with the filled bookmark that takes it out of the folder. */
@@ -570,7 +572,7 @@ export function createNewsViews(api: ValleyPluginApi, t: (key: string) => string
     const { revision, refreshing, refresh } = useRefresh()
     const state = useSource(source, saved, lang, revision)
     const open = useActiveInstance()
-    React.useEffect(() => { api.workspace.setMainTabTitle(t('news.title'), instanceId) }, [instanceId, api.ui.language()])
+    React.useEffect(() => { titleTab(api, t('news.title'), instanceId) }, [instanceId, api.ui.language()])
     const pictures = new Map(saved.map(item => [item.url, item.picture]))
     const content = state.error ? h('div', { className: 'poly-note error', role: 'alert' }, state.error)
       : !state.data ? h(CardPlaceholders, null)
@@ -642,7 +644,7 @@ export function createNewsViews(api: ValleyPluginApi, t: (key: string) => string
     const late = useLate()
     // What the feed already said stands at once; the page's own text replaces it when it arrives.
     const head = article ?? (entry ? { title: entry.title, lead: entry.summary, date: entry.published, author: entry.author, topics: entry.topics, picture: null } : null)
-    React.useEffect(() => { api.workspace.setMainTabTitle(head?.title || t('news.title'), instanceId) }, [instanceId, head?.title, api.ui.language()])
+    React.useEffect(() => { if (head?.title || state.error) titleTab(api, head?.title || t('news.title'), instanceId) }, [instanceId, head?.title, state.error, api.ui.language()])
     const on = isSaved(saved, url)
     const saveLabel = t(on ? 'news.saved.remove' : 'news.saved.add')
     // Saving needs a title: the feed's entry, or the page once read.
@@ -661,7 +663,8 @@ export function createNewsViews(api: ValleyPluginApi, t: (key: string) => string
             h(Blocks, { blocks: article.blocks }),
             h('div', { className: 'news-source' }, t('news.source'), ' ',
               h('a', { className: 'news-inline-link', href: url, onClick: (event: MouseEvent) => { event.preventDefault(); void api.links.open(url) } }, new URL(url).host)))
-          : h('div', { className: 'news-figure' }, h('div', { className: 'news-figure-frame empty' })))
+          : h(React.Fragment, null, h('div', { className: 'news-figure' }, h('div', { className: 'news-figure-frame empty' })),
+            late ? h('div', { className: 'news-placeholder', role: 'status', 'aria-label': t('news.loading') }, ...['text', 'text', 'text', 'short', 'text', 'text', 'short'].map((kind, index) => h('span', { key: index, className: `news-bar ${kind}` }))) : null))
     return h('div', { className: 'poly-page' },
       h(PageHead, { title: t('news.title'), actions: [bookmark, website, refreshButton(refreshing, refresh)] }),
       h('div', { className: 'poly-list' }, content))
@@ -673,5 +676,46 @@ export function createNewsViews(api: ValleyPluginApi, t: (key: string) => string
     return url ? h(ArticlePage, { instanceId, url, key: url }) : h(FeedPage, { instanceId })
   }
 
-  return { NewsPanelBody, NewsPage, openNews }
+  const info = createInfo(api)
+  /** The open article's facts: title, date, author, tags, when it was saved, its address. */
+  function ArticleInfo({ url }: { url: string }): Node {
+    const { saved } = usePreferences()
+    const state = useAnswer<NewsArticle>(url, 0, fresh => loadArticle(url, fresh), articleCache)
+    const kept = saved.find(item => item.url === url)
+    const entry = entryCache.get(url) ?? (kept ? savedEntry(kept) : undefined)
+    const article = state.data
+    if (!article && !entry) return state.error ? info.note(state.error) : info.loading(t('news.loading'))
+    const date = article?.date || entry?.published
+    return info.rows([
+      ['article', t('info.article'), article?.title ?? entry?.title],
+      ['published', t('info.published'), date ? longDate(date) : null],
+      ['author', t('info.author'), article?.author || entry?.author],
+      ['tags', t('info.tags'), (article?.topics.length ? article.topics : entry?.topics ?? []).join(', ')],
+      ['savedOn', t('info.savedOn'), kept ? longDate(kept.savedAt) : null],
+      ['website', t('info.website'), info.link(url, new URL(url).host)]
+    ])
+  }
+
+  /** The shown feed's facts: its name, how many articles, how many this week, the latest one's date. */
+  function FeedInfo(): Node {
+    const { source, saved, language: lang } = usePreferences()
+    const state = useSource(source, saved, lang, 0)
+    if (state.error) return info.note(state.error)
+    if (!state.data) return info.loading(t('news.loading'))
+    const entries = state.data
+    const latest = entries.map(entry => entry.published).filter(value => !Number.isNaN(Date.parse(value))).sort((a, b) => Date.parse(b) - Date.parse(a))[0]
+    return info.rows([
+      ['feed', t('info.feed'), source === 'saved' ? t('news.saved.title') : feedTitle(source)],
+      ['articles', t('info.articles'), String(entries.length)],
+      ['week', t('info.week'), String(entries.filter(entry => isRecent(entry.published)).length)],
+      ['latest', t('info.latest'), latest ? longDate(latest) : null]
+    ])
+  }
+
+  function NewsInfo({ instanceId }: { instanceId?: string }): Node {
+    const url = articleOf(instanceId)
+    return url ? h(ArticleInfo, { url, key: url }) : h(FeedInfo, null)
+  }
+
+  return { NewsPanelBody, NewsPage, NewsInfo, openNews }
 }

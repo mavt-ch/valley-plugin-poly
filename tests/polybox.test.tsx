@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { createMockValleyApi } from '@valley/plugin-testkit'
 import { createPolyboxViews } from '../src/polybox/views'
-import { isSharePath, keptPath, linksOf, normalizeUrl, parsePasted, shareDavUrl, shareTitle, shareToken, sortFiles, subjectInstance, subjectOf, type PolyboxFile } from '../src/polybox/model'
+import { SYNC_EVENT, SYNC_IDLE, isSharePath, keptPath, linksOf, normalizeUrl, parsePasted, shareDavUrl, shareTitle, shareToken, sortFiles, subjectInstance, subjectOf, type PolyboxFile, type SyncStatus } from '../src/polybox/model'
 import en from '../locales/en.json'
 
 const t = (key: string) => (en as Record<string, string>)[key] ?? key
@@ -17,23 +17,34 @@ const ROOT: PolyboxFile[] = [
 ]
 const LESSONS: PolyboxFile[] = [{ name: 'Lektion 01.pdf', path: 'Übungsstunden/Lektion 01.pdf', isFolder: false, size: 6870585, type: 'application/pdf', url: dav('%C3%9Cbungsstunden/Lektion%2001.pdf') }]
 
-function harness(view: 'panel' | 'page', settings: Record<string, unknown> = {}, instanceId?: string, locked?: { password: string }) {
+function harness(view: 'panel' | 'page', settings: Record<string, unknown> = {}, instanceId?: string, locked?: { password: string }, prepared: { offline?: boolean; hold?: Promise<void>; saved?: Record<string, PolyboxFile[]>; status?: SyncStatus } = {}) {
   const { api } = createMockValleyApi()
   const listeners = new Set<() => void>()
   const calls: [string, Record<string, unknown>][] = []
+  const backend = { offline: false, hold: Promise.resolve() as Promise<void>, status: SYNC_IDLE as SyncStatus, saved: {} as Record<string, PolyboxFile[]>, listening: 0, ...prepared }
+  let report: (payload: unknown) => void = () => undefined
+  api.backend.on = ((event: string, listener: (payload: unknown) => void) => { if (event === SYNC_EVENT) { backend.listening++; report = listener } return () => { backend.listening-- } }) as typeof api.backend.on
+  const emit = (status: Partial<SyncStatus>, token = 'AbCdEf1234567') => act(() => report({ token, status: { ...SYNC_IDLE, ...status } }))
   api.backend.call = vi.fn(async (name: string, input: Record<string, unknown>) => {
     calls.push([name, input])
     if (name === 'polybox.title' && locked) return ''
     if (name === 'polybox.title') return input.token === 'AbCdEf1234567' ? 'Analysis I - HS26' : 'Physik I'
     if (name === 'polybox.unlock') { if (input.password !== locked?.password) return { ok: false, reason: 'rejected' }; locked = undefined; return { ok: true } }
     if (name === 'polybox.list' && locked) throw new Error('polyboxPassword')
+    if (name === 'polybox.status') return backend.status
+    if (name === 'polybox.sync') return backend.status
+    if (name === 'polybox.unsync') return null
+    if (name === 'polybox.saved') return backend.saved[input.path as string] ?? null
+    if (name === 'polybox.list') await backend.hold
+    if (name === 'polybox.list' && backend.offline) throw new Error('networkError')
     if (name === 'polybox.list') return input.path === 'Übungsstunden' ? LESSONS : ROOT
     if (name === 'polybox.keep') return `.valley/plugins/data/poly/polybox/${input.token}/${input.path}`
+    if (name === 'polybox.reveal') return null
     if (name === 'polybox.forget') return 0
     throw new Error('serviceError')
   }) as unknown as typeof api.backend.call
   api.settings.get = () => settings
-  api.settings.set = vi.fn(async (key: string, value: unknown) => { settings[key] = value; for (const listener of [...listeners]) listener(); return { ok: true } }) as unknown as typeof api.settings.set
+  api.settings.set = vi.fn(async (key: string, value: unknown) => { await Promise.resolve(); settings[key] = value; for (const listener of [...listeners]) listener(); return { ok: true } }) as unknown as typeof api.settings.set
   api.settings.subscribe = (listener: () => void) => { listeners.add(listener); return () => listeners.delete(listener) }
   api.ui.language = () => 'en'
   api.ui.hasModKey = (() => false) as typeof api.ui.hasModKey
@@ -65,8 +76,8 @@ function harness(view: 'panel' | 'page', settings: Record<string, unknown> = {},
   const views = createPolyboxViews(api, t)
   let controller: { canGoBack: boolean; canGoForward: boolean; goBack(): void; goForward(): void } | null = null
   const navigation = { setController: (next: typeof controller) => { controller = next } }
-  const { container } = render(api.React.createElement(view === 'panel' ? views.PolyboxPanelBody : views.PolyboxPage, { instanceId, navigation } as never))
-  return { copy, settings, calls, open, openFile, system, finder, inFiles, ownData, goBack, controller: () => controller, openMainTab, setTitle, menus, container, choose: (id: string | null) => { choice = id } }
+  const { container, unmount } = render(api.React.createElement(view === 'panel' ? views.PolyboxPanelBody : views.PolyboxPage, { instanceId, navigation } as never))
+  return { backend, emit, unmount, copy, settings, calls, open, openFile, system, finder, inFiles, ownData, goBack, controller: () => controller, openMainTab, setTitle, menus, container, choose: (id: string | null) => { choice = id } }
 }
 const paste = (target: Element, text: string) => fireEvent.paste(target, { clipboardData: { getData: (type: string) => type === 'text/plain' ? text : '' } })
 
@@ -81,6 +92,7 @@ describe('Polybox model', () => {
     expect(normalizeUrl(' polybox.ethz.ch/index.php/s/AbCdEf1234567 ')).toBe(SHARE)
     expect(parsePasted(`Analysis I\t${SHARE}\n\n${OTHER}`)).toEqual([{ name: 'Analysis I', url: SHARE }, { name: '', url: OTHER }])
     expect(linksOf([{ name: ' A ', url: ' x ' }, { name: '', url: '' }, 'junk'])).toEqual([{ name: 'A', url: 'x' }])
+    expect(linksOf([{ name: 'A', url: 'x', sync: true }, { name: 'B', url: 'y', sync: 'yes' }, { name: 'C', url: 'z', sync: false }])).toEqual([{ name: 'A', url: 'x', sync: true }, { name: 'B', url: 'y' }, { name: 'C', url: 'z' }])
     expect(subjectOf(subjectInstance('AbCdEf1234567'))).toBe('AbCdEf1234567')
     expect(subjectOf('polybox')).toBeNull()
     expect(subjectOf('polybox:../x')).toBeNull()
@@ -159,7 +171,7 @@ describe('Polybox page', () => {
     // A file is kept in Polybox's data folder and opens read-only in Valley's own viewer.
     fireEvent.click(container.querySelector('[data-path="Serie 2.pdf"]')!)
     await settle()
-    expect(calls.at(-1)).toEqual(['polybox.keep', { token: 'AbCdEf1234567', path: 'Serie 2.pdf' }])
+    expect(calls.at(-1)).toEqual(['polybox.keep', { token: 'AbCdEf1234567', path: 'Serie 2.pdf', size: 104601, modified: '2026-09-23T16:18:49.000Z' }])
     expect(ownData).toHaveBeenLastCalledWith('polybox/AbCdEf1234567/Serie 2.pdf', { newTab: false, title: 'Serie 2.pdf' })
     expect(system).not.toHaveBeenCalled()
     expect(openFile).not.toHaveBeenCalled()
@@ -177,14 +189,15 @@ describe('Polybox page', () => {
   })
 
   it('offers Valley, a new tab, the default app, Finder and Polybox in a file\'s menu', async () => {
-    const { container, menus, choose, openFile, system, finder, ownData, open } = harness('page', { polyboxLinks: [{ name: 'Analysis I', url: SHARE }] }, 'polybox:AbCdEf1234567')
+    const { container, calls, menus, choose, openFile, system, finder, ownData, open } = harness('page', { polyboxLinks: [{ name: 'Analysis I', url: SHARE }] }, 'polybox:AbCdEf1234567')
     await settle()
     const row = () => container.querySelector('[data-path="Serie 2.pdf"]')!
     choose('finder')
     fireEvent.contextMenu(row())
     await settle()
     expect(menus.at(-1)?.map(item => item.label)).toEqual(['Open in Valley', 'Open in new tab', 'Open with default app', 'Show in Finder', undefined, 'Open in Polybox'])
-    expect(finder).toHaveBeenLastCalledWith('.valley/plugins/data/poly/polybox/AbCdEf1234567/Serie 2.pdf')
+    expect(calls.at(-1)).toEqual(['polybox.reveal', { token: 'AbCdEf1234567', path: 'Serie 2.pdf', size: 104601, modified: '2026-09-23T16:18:49.000Z' }])
+    expect(finder).not.toHaveBeenCalled()
     choose('system'); fireEvent.contextMenu(row()); await settle()
     expect(system).toHaveBeenLastCalledWith('.valley/plugins/data/poly/polybox/AbCdEf1234567/Serie 2.pdf')
     choose('tab'); fireEvent.contextMenu(row()); await settle()
@@ -268,6 +281,17 @@ describe('Polybox page', () => {
     await settle()
     expect(settings.polyboxView).toBe('list')
     expect(container.querySelectorAll('.pbx-file')).toHaveLength(1)
+  })
+
+  it('draws rows or tiles in the folder\'s shape until it is listed', async () => {
+    for (const view of ['list', 'grid']) {
+      const { container } = harness('page', { polyboxLinks: [{ name: 'Analysis I', url: SHARE }], polyboxView: view }, 'polybox:AbCdEf1234567')
+      expect(container.querySelector('[aria-label="Loading the folder…"]')!.querySelectorAll(view === 'grid' ? '.pbx-tile' : '.pbx-file').length).toBe(view === 'grid' ? 12 : 10)
+      expect(container.querySelectorAll('.pbx-columns')).toHaveLength(view === 'grid' ? 0 : 1)
+      await settle()
+      expect(container.querySelector('.poly-skel')).toBeNull()
+      cleanup()
+    }
   })
 
   it('asks for a password share\'s password, refuses a wrong one and lists the share once unlocked', async () => {
@@ -356,5 +380,152 @@ describe('Polybox page', () => {
     await settle()
     expect(settings.polyboxFolders).toEqual([{ id: 'f-aaaaaaaa', name: 'A' }, { id: 'f-cccccccc', name: 'C', parent: 'f-aaaaaaaa' }])
     expect(settings.polyboxLinks).toEqual([{ name: 'Analysis I', url: SHARE, folder: 'f-cccccccc' }])
+  })
+})
+
+describe('Polybox download and sync', () => {
+  const SYNCED = { polyboxLinks: [{ name: 'Analysis I', url: SHARE, sync: true }] }
+  const names = (container: Element) => [...container.querySelectorAll('.pbx-file-name')].map(name => name.textContent)
+  const button = (container: Element) => container.querySelector<HTMLButtonElement>('.pbx-sync')!
+  const asked = (calls: [string, Record<string, unknown>][], name: string) => calls.filter(([called]) => called === name).map(([, input]) => input)
+
+  it('turns the download on with a click, shows how far it is, and offers Sync now and Stop syncing', async () => {
+    const { container, settings, calls, backend, emit, menus, choose } = harness('page', { polyboxLinks: [{ name: 'Analysis I', url: SHARE, folder: 'f-aaaaaaaa' }] }, 'polybox:AbCdEf1234567')
+    await settle()
+    expect(asked(calls, 'polybox.sync')).toEqual([])
+    expect(asked(calls, 'polybox.saved')).toEqual([])
+    expect(button(container).getAttribute('aria-label')).toBe('Download and sync')
+    expect([...container.querySelectorAll('.poly-page-head .poly-icon-btn')].map(element => element.className.split(' ')[1] ?? '')).toEqual(['', 'pbx-sync', 'pbx-copy', ''])
+    backend.status = { ...SYNC_IDLE, state: 'running' }
+    fireEvent.click(button(container))
+    await settle()
+    expect(settings.polyboxLinks).toEqual([{ name: 'Analysis I', url: SHARE, folder: 'f-aaaaaaaa', sync: true }])
+    expect(asked(calls, 'polybox.sync')).toEqual([{ token: 'AbCdEf1234567' }])
+    expect(container.querySelector('.pbx-progress')).toBeNull()
+    emit({ state: 'running', done: 3, total: 12, bytes: 2_000_000, totalBytes: 8_000_000 })
+    expect(container.querySelector('.pbx-progress')?.textContent).toBe('3 of 12 files, 2 MB of 8 MB')
+    expect(container.querySelector<HTMLElement>('.pbx-progress-line')!.style.width).toBe('25%')
+    expect(button(container).title).toBe('3 of 12 files, 2 MB of 8 MB')
+    emit({ state: 'done', done: 12, total: 12, bytes: 8_000_000, totalBytes: 8_000_000, at: new Date().toISOString() })
+    expect(container.querySelector('.pbx-progress')).toBeNull()
+    expect(button(container).title).toMatch(/^Downloaded, synced /)
+    expect(button(container).className).toContain(' on')
+    choose('syncNow')
+    fireEvent.click(button(container))
+    await settle()
+    expect(menus.at(-1)?.map(item => item.label)).toEqual(['Sync now', 'Stop syncing'])
+    expect(asked(calls, 'polybox.sync')).toEqual([{ token: 'AbCdEf1234567' }, { token: 'AbCdEf1234567' }])
+    choose('unsync')
+    fireEvent.click(button(container))
+    await settle()
+    expect(settings.polyboxLinks).toEqual([{ name: 'Analysis I', url: SHARE, folder: 'f-aaaaaaaa' }])
+    expect(asked(calls, 'polybox.unsync')).toEqual([{ token: 'AbCdEf1234567' }])
+    expect(button(container).getAttribute('aria-label')).toBe('Download and sync')
+    // What an ended download still reports changes nothing.
+    emit({ state: 'running', done: 1, total: 12 })
+    expect(container.querySelector('.pbx-progress')).toBeNull()
+  })
+
+  it('says what could not be downloaded and why a download stopped', async () => {
+    const { container, emit } = harness('page', { ...SYNCED }, 'polybox:AbCdEf1234567')
+    await settle()
+    emit({ state: 'done', done: 3, total: 3, failed: 2, at: '2026-12-01T10:00:00.000Z' })
+    expect(container.querySelector('.poly-note')?.textContent).toBe('Files that could not be downloaded: 2')
+    emit({ state: 'error', error: 'storageError' })
+    expect(container.querySelector('.poly-note')?.textContent).toBe('Not synced: The files could not be saved. Check the free space on this computer.')
+    expect(button(container).className).toContain('error')
+    emit({ state: 'done', at: '2026-12-01T10:00:00.000Z' })
+    expect(container.querySelector('.poly-note')).toBeNull()
+  })
+
+  it('shows the saved listing while Polybox is asked, then Polybox\'s own, and the new one after a sync', async () => {
+    let answer = () => undefined as void
+    const hold = new Promise<void>(resolve => { answer = resolve })
+    const { container, calls, backend, emit } = harness('page', { ...SYNCED }, 'polybox:AbCdEf1234567', undefined, { hold, saved: { '': [ROOT[2]] } })
+    await settle()
+    expect(names(container)).toEqual(['Serie 2.pdf'])
+    expect(asked(calls, 'polybox.saved')).toEqual([{ token: 'AbCdEf1234567', path: '' }])
+    expect(asked(calls, 'polybox.sync')).toEqual([{ token: 'AbCdEf1234567', maxAgeMs: 600_000 }])
+    answer()
+    await settle()
+    expect(names(container)).toEqual(['Übungsstunden', 'Serie 2.pdf', 'Serie 10.pdf'])
+    emit({ state: 'done', at: '2026-12-01T10:00:00.000Z' })
+    await settle()
+    backend.saved[''] = [ROOT[0]]
+    emit({ state: 'done', at: '2026-12-01T10:20:00.000Z' })
+    await settle()
+    expect(names(container)).toEqual(['Serie 10.pdf'])
+    fireEvent.click(container.querySelector('button[aria-label="Refresh"]')!)
+    await settle()
+    expect(asked(calls, 'polybox.sync').at(-1)).toEqual({ token: 'AbCdEf1234567' })
+  })
+
+  it('lists and opens a downloaded subject offline, with the error as a note only', async () => {
+    const status: SyncStatus = { ...SYNC_IDLE, state: 'error', error: 'networkError', at: '2026-12-01T10:00:00.000Z' }
+    const { container, ownData } = harness('page', { ...SYNCED }, 'polybox:AbCdEf1234567', undefined, { offline: true, status, saved: { '': ROOT, 'Übungsstunden': LESSONS } })
+    await settle()
+    expect(names(container)).toEqual(['Übungsstunden', 'Serie 2.pdf', 'Serie 10.pdf'])
+    // Said once, by the listing; the tick stays, since the files are there.
+    expect([...container.querySelectorAll('.poly-note')].map(note => note.textContent)).toEqual(['Polybox could not be read. Check the connection; right after a Valley update, restart Valley.'])
+    expect(button(container).className).not.toContain('error')
+    fireEvent.click(container.querySelector('[data-path="Serie 2.pdf"]')!)
+    await settle()
+    expect(ownData).toHaveBeenLastCalledWith('polybox/AbCdEf1234567/Serie 2.pdf', { newTab: false, title: 'Serie 2.pdf' })
+    fireEvent.click(container.querySelector('[data-path="Übungsstunden"]')!)
+    await settle()
+    expect(names(container)).toEqual(['Lektion 01.pdf'])
+  })
+
+  it('still asks for the password of a downloaded share whose password changed, above its saved listing', async () => {
+    const { container, calls } = harness('page', { ...SYNCED }, 'polybox:AbCdEf1234567', { password: 'neu' }, { saved: { '': ROOT } })
+    await settle()
+    expect(names(container)).toHaveLength(3)
+    fireEvent.change(container.querySelector('.pbx-lock-input')!, { target: { value: 'neu' } })
+    fireEvent.submit(container.querySelector('.pbx-lock')!)
+    await settle()
+    expect(container.querySelector('.pbx-lock')).toBeNull()
+    expect(asked(calls, 'polybox.sync')).toHaveLength(2)
+  })
+
+  it('marks downloaded subjects in the sidebar, offers the same in their menu and follows only while it is shown', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      const status: SyncStatus = { ...SYNC_IDLE, state: 'done', at: new Date().toISOString() }
+      const { container, settings, calls, backend, emit, menus, choose, unmount } = harness('panel', { polyboxLinks: [{ name: 'Analysis I', url: SHARE, sync: true }, { name: 'Physik I', url: OTHER }] }, undefined, undefined, { status })
+      await settle()
+      const rows = () => [...container.querySelectorAll('.pbx-row')]
+      expect(rows().map(row => row.lastElementChild?.className)).toEqual(['pbx-row-sync downloaded', 'pbx-row-name'])
+      expect(rows()[0].getAttribute('title')).toContain('Downloaded, synced')
+      expect(asked(calls, 'polybox.sync')).toEqual([{ token: 'AbCdEf1234567', maxAgeMs: 600_000 }])
+      emit({ state: 'running', done: 1, total: 4, bytes: 10, totalBytes: 40 })
+      expect(rows()[0].querySelector('.pbx-row-sync')?.textContent).toBe('25%')
+      choose(null)
+      fireEvent.contextMenu(rows()[0])
+      await settle()
+      expect(menus.at(-1)!.find(item => item.id === 'syncNow')).toMatchObject({ enabled: false })
+      choose('sync')
+      fireEvent.contextMenu(rows()[1])
+      await settle()
+      expect((settings.polyboxLinks as { sync?: boolean }[]).map(link => link.sync)).toEqual([true, true])
+      choose('unsync')
+      fireEvent.contextMenu(rows()[0])
+      await settle()
+      expect(asked(calls, 'polybox.unsync')).toEqual([{ token: 'AbCdEf1234567' }])
+      const before = asked(calls, 'polybox.sync').length
+      act(() => { vi.advanceTimersByTime(15 * 60_000) })
+      expect(asked(calls, 'polybox.sync').slice(before)).toEqual([{ token: 'ZyXwVu9876543', maxAgeMs: 600_000 }])
+      // Renaming keeps it; closing the sidebar ends the listener and the timer.
+      fireEvent.doubleClick(rows()[1])
+      const field = container.querySelector('.pbx-rename') as HTMLInputElement
+      fireEvent.change(field, { target: { value: 'Physik' } })
+      fireEvent.keyDown(field, { key: 'Enter' })
+      await settle()
+      expect(settings.polyboxLinks).toContainEqual({ name: 'Physik', url: OTHER, sync: true })
+      expect(backend.listening).toBe(1)
+      unmount()
+      expect(backend.listening).toBe(0)
+      act(() => { vi.advanceTimersByTime(60 * 60_000) })
+      expect(asked(calls, 'polybox.sync')).toHaveLength(before + 1)
+    } finally { vi.useRealTimers() }
   })
 })

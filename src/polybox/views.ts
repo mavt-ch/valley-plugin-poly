@@ -5,12 +5,18 @@
  * folders and files read through WebDAV. A folder opens in place; a file is kept in Polybox's own plugin data folder
  * (`plugins/data/poly/polybox/<token>/…`) and opens read-only in Valley's viewer (or the default app); removing a subject
  * removes its files. Instance `polybox` lists
- * every subject. Saved in the hidden `polyboxLinks` setting.
+ * every subject. Saved in the hidden `polyboxLinks` setting. A subject with `sync` is downloaded as a whole and kept in
+ * step with Polybox by the backend (2 Dec, on request: "add a option to download and sync"): its saved listing shows at
+ * once and its files open without the network.
  */
 import type { MainWorkspaceNavigation, ValleyPluginApi } from '@valley/plugin-sdk'
+import { createInfo } from '../info'
+import type { PolyboxPages } from '../pages'
+import { titleTab } from '../titles'
+import { createSkeletons } from '../skeleton'
 import {
-  MAX_LINKS, POLYBOX_INSTANCE, linksOf, parsePasted, shareToken, sharePageUrl, sortFiles, sortOf, subjectInstance, subjectOf,
-  type PolyboxFile, type PolyboxLink, type SortKey
+  MAX_LINKS, POLYBOX_INSTANCE, SYNC_EVENT, SYNC_IDLE, isShareToken, linksOf, parsePasted, shareToken, sharePageUrl, sortFiles, sortOf, subjectInstance, subjectOf,
+  type PolyboxFile, type PolyboxLink, type SortKey, type SyncStatus
 } from './model'
 import { canNest, folderOfLink, foldersOf, isFolderId, moveFolder, moveLink, newFolderId, removeFolder, treeRows, MAX_FOLDER_NAME, type Drop, type PolyboxFolder, type TreeRow } from './tree'
 
@@ -25,6 +31,10 @@ const CLOSE: Shapes = ['M6 6l12 12', 'M18 6L6 18']
 const PEN: Shapes = ['M4 20h4L19 9a2.1 2.1 0 0 0-4-4L4 16z', 'M13.5 6.5l4 4']
 const TRASH: Shapes = ['M4 7h16', 'M10 11v6', 'M14 11v6', 'M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12', 'M9 7V4h6v3']
 const COPY: Shapes = ['M9 9a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1z', 'M15 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h4']
+const DOWNLOAD: Shapes = ['M12 4v11', 'M7 10.5l5 5 5-5', 'M5 20h14']
+/** A downloaded subject's mark at the right end of its sidebar row (2 Dec, on request): an arrow down in a circle. */
+const DOWNLOADED: Shapes = ['M12 3.5a8.5 8.5 0 1 1 0 17a8.5 8.5 0 0 1 0-17z', 'M12 7.75v8', 'M8.5 12.5l3.5 3.5 3.5-3.5']
+const STOP: Shapes = ['M6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1z']
 const CHECK: Shapes = ['M5 12.5l4.5 4.5L19 7.5']
 /** The path separator and the share's root (28 Nov, on request: "make the slash breadcrumb icon centered"): a drawn slash, centred in its box like the other glyphs, never a text "/" that sits on the baseline. */
 const SLASH: Shapes = ['M14.5 5l-5 14']
@@ -76,6 +86,9 @@ export const POLYBOX_CSS = `
 .pbx-row-name.pending { color: var(--text-tertiary, var(--text-secondary)); }
 .pbx-row-count { flex-shrink: 0; color: var(--text-tertiary, var(--text-secondary)); font-size: var(--smaller-font-size); font-variant-numeric: tabular-nums; }
 .pbx-rename { flex: 1; width: 100%; min-width: 0; box-sizing: border-box; height: 22px; margin: 0; padding: 0 4px; border: 1px solid var(--accent-color); border-radius: 3px; outline: 0; background: var(--background-color, transparent); color: var(--title-color); font: inherit; }
+.pbx-row-sync { display: grid; place-items: center; flex-shrink: 0; color: var(--text-tertiary, var(--text-secondary)); font-size: var(--smaller-font-size); font-variant-numeric: tabular-nums; }
+.pbx-row-sync svg { width: 14px; height: 14px; }
+.pbx-row-sync.error { color: var(--tint-red-text, var(--text-secondary)); }
 .pbx-add-bar .poly-icon-btn { flex-shrink: 0; }
 @media (prefers-reduced-motion: reduce) { .pbx-row, .pbx-file { transition: none; } }
 .pbx-empty { padding: 14px 12px; color: var(--text-secondary); font-size: var(--small-font-size); line-height: 1.45; }
@@ -83,10 +96,17 @@ export const POLYBOX_CSS = `
  * A subject's page (28 Nov, on request): the title bar names the share's Polybox link, the second bar is the folder path as
  * left-aligned breadcrumbs, then the entries edge to edge as list rows of exactly one header height or as a grid.
  */
-.poly-page-head .poly-bar-balance.triple { width: calc(var(--shell-control-toolbar, 24px) * 3 + 16px); }
+.poly-page-head .poly-bar-balance.quadruple { width: calc(var(--shell-control-toolbar, 24px) * 4 + 24px); }
+.poly-icon-btn.pbx-sync.on { color: var(--accent-color); }
+.poly-icon-btn.pbx-sync.error { color: var(--tint-red-text, var(--text-secondary)); }
 .poly-icon-btn.pbx-copy.done { color: var(--tint-green-text, var(--accent-color)); }
 /* The path is centred in its bar (28 Nov, on request: "still make the breadcrumb centered"). */
-.poly-page .poly-bar.pbx-path { justify-content: center; padding: 0 12px; overflow: hidden; }
+.poly-page .poly-bar.pbx-path { position: relative; justify-content: center; padding: 0 12px; overflow: hidden; }
+/* A running download (2 Dec): how far it is at the bar's right end, and a thin line along its bottom. */
+.pbx-path.downloading::before { content: ''; flex: 1 0 0; min-width: 0; padding-left: 12px; box-sizing: border-box; }
+.pbx-progress { flex: 1 0 0; min-width: max-content; padding-left: 12px; box-sizing: border-box; color: var(--text-tertiary, var(--text-secondary)); font-size: var(--smaller-font-size); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; animation: poly-skel-in 200ms ease-out 120ms backwards; }
+.pbx-progress-line { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--accent-color); transition: width 200ms ease-out; animation: poly-skel-in 200ms ease-out 120ms backwards; }
+@media (prefers-reduced-motion: reduce) { .pbx-progress, .pbx-progress-line { animation: none; transition: none; } }
 .pbx-crumbs { display: flex; align-items: center; gap: 2px; min-width: 0; overflow: hidden; white-space: nowrap; }
 .pbx-crumb { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 1; min-width: 0; max-width: 320px; height: var(--search-field-height, 26px); padding: 0 6px; border: 0; border-radius: var(--radius-sm, 4px); background: transparent; color: var(--text-secondary); font: inherit; font-size: var(--small-font-size); cursor: pointer; }
 .pbx-crumb-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -121,7 +141,7 @@ export const POLYBOX_CSS = `
 .pbx-col + .pbx-col { position: relative; overflow: visible; }
 .pbx-col + .pbx-col::before { content: ''; position: absolute; left: -6px; top: 4px; bottom: 4px; border-left: 1px solid var(--border-light); }
 @container (max-width: 720px) { .pbx-file, .pbx-columns { grid-template-columns: 18px minmax(0, 1fr) var(--pbx-date-col, 128px) 84px; } .pbx-file-date.created, .pbx-col.created { display: none; } }
-@container (max-width: 520px) { .pbx-file, .pbx-columns { grid-template-columns: 18px minmax(0, 1fr) 72px; } .pbx-file-date, .pbx-col.created, .pbx-col.modified { display: none; } }
+@container (max-width: 520px) { .pbx-path.downloading::before, .pbx-progress { display: none; } .pbx-file, .pbx-columns { grid-template-columns: 18px minmax(0, 1fr) 72px; } .pbx-file-date, .pbx-col.created, .pbx-col.modified { display: none; } }
 .pbx-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 6px; padding: 12px 12px 32px; }
 .pbx-grid > .poly-note { grid-column: 1 / -1; padding: 0; }
 .pbx-tile { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; box-sizing: border-box; padding: 16px 8px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text-color); font: inherit; text-align: center; cursor: pointer; transition: background-color 120ms ease-out; }
@@ -149,6 +169,9 @@ export const POLYBOX_CSS = `
 .pbx-lock-note { color: var(--tint-red-text, var(--text-secondary)); font-size: var(--small-font-size); }
 `
 
+/** A downloaded subject is compared with Polybox when it is opened and the last time is this long ago, and this often while Polybox is shown. */
+const SYNC_STALE = 10 * 60_000
+const SYNC_EVERY = 15 * 60_000
 type Listing = { files: PolyboxFile[] | null; error: string; code: string; loading: boolean }
 type View = 'list' | 'grid'
 const viewOf = (value: unknown): View => value === 'grid' ? 'grid' : 'list'
@@ -157,6 +180,7 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
   const React = api.React
   const h = React.createElement
   type Node = ReturnType<typeof h>
+  const skeleton = createSkeletons(React)
   const Icon = ({ shapes }: { shapes: Shapes }): Node => h('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.75, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
     ...shapes.map(d => h('path', { key: d, d })))
   const FaIcon = ({ glyph }: { glyph: Glyph }): Node => h('svg', { viewBox: glyph.viewBox, fill: 'currentColor', 'aria-hidden': true }, h('path', { d: glyph.d }))
@@ -172,9 +196,12 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
   }
   /** Removing a subject removes the files kept for its share too. */
   const remove = (link: PolyboxLink) => {
-    save(readLinks().filter(row => row.url !== link.url))
+    // The rows as they are now: Valley applies a saved setting a moment later, so reading them back would still find the subject.
+    const rest = readLinks().filter(row => row.url !== link.url)
+    save(rest)
     const token = shareToken(link.url)
-    if (token && !readLinks().some(row => shareToken(row.url) === token)) void api.backend.call('polybox.forget', { token }).catch(() => undefined)
+    if (token) { syncs.delete(token); ended.add(token) }
+    if (token && !rest.some(row => shareToken(row.url) === token)) void api.backend.call('polybox.forget', { token }).catch(() => undefined)
   }
   /** Kept files of shares that are no longer listed (removed elsewhere, or by an older Poly) are cleaned up once per start. */
   let pruned = false
@@ -183,6 +210,87 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
     pruned = true
     void api.backend.call('polybox.forget', { keep: readLinks().map(link => shareToken(link.url)).filter(Boolean) }).catch(() => { pruned = false })
   }
+  /** Each downloaded subject's state, as the backend reports it, and the surfaces that show it. */
+  const syncs = new Map<string, SyncStatus>()
+  /** Subjects just stopped or removed: what their download still reports is not shown. */
+  const ended = new Set<string>()
+  const syncListeners = new Set<() => void>()
+  const setStatus = (token: string, status: SyncStatus) => { syncs.set(token, status); for (const listener of [...syncListeners]) listener() }
+  const syncTokens = () => readLinks().flatMap(link => { const token = link.sync ? shareToken(link.url) : null; return token ? [token] : [] })
+  const isSynced = (token: string) => syncTokens().includes(token)
+  /** Starts a subject's download; with `maxAgeMs` only when the last one is older than that. */
+  const runSync = (token: string, maxAgeMs?: number) => void api.backend.call<SyncStatus>('polybox.sync', { token, ...(maxAgeMs === undefined ? {} : { maxAgeMs }) })
+    .then(answered(token), error => setStatus(token, { ...(syncs.get(token) ?? SYNC_IDLE), state: 'error', error: error instanceof Error ? error.message : '' }))
+  /** An answer to a question about a download; what the download itself reported meanwhile is newer. */
+  const answered = (token: string) => { const before = syncs.get(token); return (status: SyncStatus) => { if (syncs.get(token) === before && !ended.has(token)) setStatus(token, status) } }
+  const setSync = (token: string, on: boolean) => {
+    save(readLinks().map(link => {
+      if (shareToken(link.url) !== token) return link
+      const { sync: _sync, ...row } = link
+      return on ? { ...row, sync: true as const } : row
+    }))
+    if (on) { ended.delete(token); runSync(token); return }
+    ended.add(token)
+    setStatus(token, SYNC_IDLE)
+    void api.backend.call('polybox.unsync', { token }).catch(() => undefined)
+  }
+  /** While a Polybox surface is mounted, downloads are followed and downloaded subjects are checked now and then. */
+  let watchers = 0
+  let stopWatching = () => undefined as void
+  const watchSyncs = () => {
+    if (watchers++ === 0) {
+      const off = api.backend.on(SYNC_EVENT, payload => {
+        const { token, status } = (payload ?? {}) as { token?: unknown; status?: SyncStatus }
+        if (isShareToken(token) && status && !ended.has(token)) setStatus(token, status)
+      })
+      const timer = setInterval(() => { for (const token of syncTokens()) runSync(token, SYNC_STALE) }, SYNC_EVERY)
+      stopWatching = () => { off(); clearInterval(timer) }
+      for (const token of syncTokens()) void api.backend.call<SyncStatus>('polybox.status', { token }).then(answered(token), () => undefined)
+    }
+    return () => { if (--watchers === 0) stopWatching() }
+  }
+  function useSyncs(): void {
+    const [, setTick] = React.useState(0)
+    React.useEffect(() => {
+      const bump = () => setTick(value => value + 1)
+      syncListeners.add(bump)
+      const off = watchSyncs()
+      return () => { syncListeners.delete(bump); off() }
+    }, [])
+  }
+  const statusOf = (token: string): SyncStatus => syncs.get(token) ?? SYNC_IDLE
+  /** A download that is fetching files, not only comparing. */
+  const isDownloading = (status: SyncStatus) => status.state === 'running' && status.total > 0 && status.done < status.total
+  const shareOf = (status: SyncStatus) => status.totalBytes ? status.bytes / status.totalBytes : status.total ? status.done / status.total : 0
+  const formatTime = (iso: string | undefined) => {
+    const date = iso ? new Date(iso) : null
+    if (!date || !Number.isFinite(date.getTime())) return ''
+    const today = date.toDateString() === new Date().toDateString()
+    return new Intl.DateTimeFormat(api.ui.language() || 'en', { ...(today ? {} : { day: 'numeric', month: 'short' }), hour: '2-digit', minute: '2-digit' }).format(date)
+  }
+  const progressText = (status: SyncStatus) => {
+    const locale = api.ui.language() || 'en'
+    return fill(t('polybox.sync.progress'), { done: status.done, total: status.total, bytes: formatSize(status.bytes, locale), size: formatSize(status.totalBytes, locale) })
+  }
+  const errorText = (code: string | undefined) => problem(new Error(code ?? ''))
+  /** A downloaded subject's state in words: how far its download is, when it was last in step, or why it is not. */
+  const syncText = (status: SyncStatus): string => {
+    if (isDownloading(status)) return progressText(status)
+    if (status.state === 'running') return t('polybox.sync.checking')
+    if (status.state === 'error') return fill(t('polybox.sync.failed'), { reason: errorText(status.error) })
+    return status.at ? fill(t('polybox.sync.done'), { time: formatTime(status.at) }) : t('polybox.sync.on')
+  }
+  const syncItems = (token: string) => isSynced(token)
+    ? [
+      { id: 'syncNow', label: t('polybox.sync.now'), icon: h(Icon, { shapes: REFRESH }), enabled: statusOf(token).state !== 'running' },
+      { id: 'unsync', label: t('polybox.sync.stop'), icon: h(Icon, { shapes: STOP }) }
+    ]
+    : [{ id: 'sync', label: t('polybox.sync.start'), icon: h(Icon, { shapes: DOWNLOAD }) }]
+  const pickSync = (token: string, choice: string | null) => {
+    if (choice === 'sync' || choice === 'unsync') setSync(token, choice === 'sync')
+    else if (choice === 'syncNow') runSync(token)
+  }
+
   const openPolybox = (newTab = false) => api.workspace.openMainTab({ instanceId: POLYBOX_INSTANCE, title: t('polybox.title'), newTab })
 
   /** Names the subjects that have none from their share's title; a share without one keeps its token. */
@@ -328,6 +436,8 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
     const collapsed = readCollapsed()
     const rows = treeRows(folders, links, collapsed)
     const open = useActiveInstance()
+    useSyncs()
+    React.useEffect(() => { for (const token of syncTokens()) runSync(token, SYNC_STALE) }, [])
     const [renaming, setRenaming] = React.useState<string | null>(null)
     const [drag, setDrag] = React.useState<{ moving: Moving; drop: Drop | null } | null>(null)
     const listRef = React.useRef<HTMLDivElement | null>(null)
@@ -425,6 +535,7 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
         { id: 'tab', label: t('polybox.openInNewTab'), icon: h(Icon, { shapes: TAB }), enabled: Boolean(token) },
         { id: 'website', label: t('polybox.openWebsite'), icon: h(Icon, { shapes: OPEN }), enabled: Boolean(token) },
         { type: 'separator' },
+        ...(token ? [...syncItems(token), { type: 'separator' as const }] : []),
         { id: 'rename', label: t('polybox.rename'), icon: h(Icon, { shapes: PEN }) },
         { id: 'remove', label: t('polybox.removeSubject'), icon: h(Icon, { shapes: TRASH }) }
       ], { x: event.clientX, y: event.clientY })
@@ -432,6 +543,7 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
       if (choice === 'website' && token) void api.links.open(sharePageUrl(token))
       if (choice === 'rename') setRenaming(`l:${link.url}`)
       if (choice === 'remove') remove(link)
+      if (token) pickSync(token, choice)
     }
     const listMenu = async (event: MouseEvent) => {
       event.preventDefault()
@@ -465,10 +577,11 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
       const { link } = row
       const token = shareToken(link.url)
       const active = Boolean(token) && open === subjectInstance(token!)
+      const status = link.sync && token ? statusOf(token) : null
       return h(editing ? 'div' : 'button', {
         ...common, type: editing ? undefined : 'button', className: `pbx-row${active ? ' active' : ''}${isDragged(row) ? ' dragging' : ''}${dropClass(row)}`,
         'data-id': link.url, 'data-subject': token ?? '', 'aria-current': active ? 'page' : undefined,
-        title: token ? `${subjectName(link)} · polybox.ethz.ch/s/${token}` : t('polybox.invalid'),
+        title: token ? `${subjectName(link)} · polybox.ethz.ch/s/${token}${status ? ` · ${syncText(status)}` : ''}` : t('polybox.invalid'),
         onClick: editing ? undefined : (event: MouseEvent) => { if (!suppressClick.current) openSubject(link, api.ui.hasModKey(event)) },
         onAuxClick: (event: MouseEvent) => { if (event.button === 1 && !editing) { event.preventDefault(); openSubject(link, true) } },
         onDoubleClick: editing ? undefined : () => setRenaming(key),
@@ -476,7 +589,11 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
       },
       h('span', { className: 'pbx-row-icon' }, h(Icon, { shapes: POLYBOX_ICON })),
       editing ? h(RenameField, { value: link.name || '', placeholder: subjectName(link), onDone: name => { setRenaming(null); if (name !== null) renameLink(link.url, name) } })
-        : h('span', { className: `pbx-row-name${link.name ? '' : ' pending'}` }, subjectName(link)))
+        : h('span', { className: `pbx-row-name${link.name ? '' : ' pending'}` }, subjectName(link)),
+      editing || !status ? null
+        : isDownloading(status) ? h('span', { className: 'pbx-row-sync' }, new Intl.NumberFormat(api.ui.language() || 'en', { style: 'percent' }).format(shareOf(status)))
+        : status.at ? h('span', { className: 'pbx-row-sync downloaded', role: 'img', 'aria-label': t('polybox.sync.on') }, h(Icon, { shapes: DOWNLOADED }))
+        : status.state === 'error' ? h('span', { className: 'pbx-row-sync error' }, h(Icon, { shapes: DOWNLOAD })) : null)
     }
 
     return h(React.Fragment, null,
@@ -494,18 +611,43 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
   /** Each subject's folder history while the plugin runs (28 Nov, on request: "can't go back"): the host's back and forward step through it. */
   const folders = new Map<string, { stack: string[]; index: number }>()
 
-  function useListing(token: string, path: string, revision: number): Listing {
+  /** What the subject pages show, followed by the Info tab: the folder, its listing once read, or why it could not be. */
+  const failures = new Map<string, string>()
+  const shownListeners = new Set<() => void>()
+  const controllers = new Map<string, NonNullable<ReturnType<PolyboxPages['controllerOf']>>>()
+  const shownChanged = () => { for (const listener of [...shownListeners]) listener() }
+
+  /** A folder's entries; a downloaded subject shows its saved ones at once, and again when a download brought newer ones. */
+  function useListing(token: string, path: string, revision: number, synced: boolean, syncedAt: string | undefined): Listing {
     const key = `${token}:${path}`
     const [state, setState] = React.useState<Listing>(() => ({ files: listings.get(key) ?? null, error: '', code: '', loading: !listings.has(key) }))
+    const readSaved = (live: () => boolean, replace: boolean) => api.backend.call<PolyboxFile[] | null>('polybox.saved', { token, path }).then(files => {
+      if (!live() || !files || !replace && listings.has(key)) return
+      listings.set(key, files); shownChanged()
+      setState(current => ({ ...current, files }))
+    }, () => undefined)
     React.useEffect(() => {
       let live = true
       const cached = listings.get(key)
       setState({ files: cached ?? null, error: '', code: '', loading: !cached || revision > 0 })
+      const saved = synced && !cached ? readSaved(() => live, false) : Promise.resolve()
       api.backend.call<PolyboxFile[]>('polybox.list', { token, path, fresh: revision > 0 }).then(
-        files => { listings.set(key, files); if (live) setState({ files, error: '', code: '', loading: false }) },
-        error => { if (live) setState({ files: cached ?? null, error: problem(error), code: error instanceof Error ? error.message : '', loading: false }) })
+        files => { listings.set(key, files); failures.delete(key); shownChanged(); if (live) setState({ files, error: '', code: '', loading: false }) },
+        error => saved.then(() => {
+          failures.set(key, problem(error)); shownChanged()
+          if (live) setState({ files: listings.get(key) ?? null, error: problem(error), code: error instanceof Error ? error.message : '', loading: false })
+        }))
       return () => { live = false }
     }, [key, revision])
+    const shownAt = React.useRef(syncedAt)
+    React.useEffect(() => {
+      const before = shownAt.current
+      shownAt.current = syncedAt
+      if (!synced || !syncedAt || !before || before === syncedAt) return
+      let live = true
+      void readSaved(() => live, true)
+      return () => { live = false }
+    }, [key, synced, syncedAt])
     return state
   }
 
@@ -566,22 +708,32 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
      */
     const publish = (current: { stack: string[]; index: number }) => {
       const state = api.getState()
-      navigation?.setController({
+      const controller = {
         canGoBack: current.index > 0 || state.canGoBack === true,
         canGoForward: current.index < current.stack.length - 1 || state.canGoForward === true,
         goBack: () => { const now = folders.get(token) ?? current; if (now.index > 0) keep({ ...now, index: now.index - 1 }); else api.workspace.goBack() },
         goForward: () => { const now = folders.get(token) ?? current; if (now.index < now.stack.length - 1) keep({ ...now, index: now.index + 1 }); else api.workspace.goForward() }
-      })
+      }
+      navigation?.setController(controller)
+      const previous = controllers.get(token)
+      controllers.set(token, controller)
+      if (previous?.canGoBack !== controller.canGoBack || previous.canGoForward !== controller.canGoForward) shownChanged()
     }
-    const keep = (next: { stack: string[]; index: number }) => { folders.set(token, next); setTrail(next); publish(next) }
+    const keep = (next: { stack: string[]; index: number }) => { folders.set(token, next); setTrail(next); publish(next); shownChanged() }
     /** Opening a folder (or a crumb) is a new stop; stops ahead of the current one are dropped, as in a browser. */
     const setPath = (next: string) => { if (next !== path) keep({ stack: [...trail.stack.slice(0, trail.index + 1), next].slice(-100), index: Math.min(trail.index + 1, 99) }) }
     React.useEffect(() => { publish(trail) })
-    React.useEffect(() => () => navigation?.setController(null), [])
+    React.useEffect(() => () => { navigation?.setController(null); controllers.delete(token) }, [])
+    // A restored bookmark or link changes the trail from outside.
+    React.useEffect(() => { const follow = () => { const now = folders.get(token); if (now) setTrail(now) }; shownListeners.add(follow); return () => { shownListeners.delete(follow) } }, [token])
     const [revision, setRevision] = React.useState(0)
-    const listing = useListing(token, path, revision)
+    useSyncs()
+    const synced = link?.sync === true
+    const status = synced ? statusOf(token) : SYNC_IDLE
+    const listing = useListing(token, path, revision, synced, status.at)
+    React.useEffect(() => { if (isSynced(token)) runSync(token, SYNC_STALE) }, [token])
     const locale = api.ui.language() || 'en'
-    React.useEffect(() => { api.workspace.setMainTabTitle(title, instanceId) }, [instanceId, title])
+    React.useEffect(() => { titleTab(api, title, instanceId) }, [instanceId, title])
     const parts = path ? path.split('/') : []
     const crumbs = [{ label: '/', path: '' }, ...parts.map((part, index) => ({ label: part, path: parts.slice(0, index + 1).join('/') }))]
     const sort = sortOf(api.settings.get().polyboxSort)
@@ -600,15 +752,16 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
     const act = async (file: PolyboxFile, action: Action) => {
       setOpening(file.path); setOpenError('')
       try {
-        const relPath = await api.backend.call<string>('polybox.keep', { token, path: file.path })
+        const request = { token, path: file.path, ...(file.size === undefined ? {} : { size: file.size }), ...(file.modified ? { modified: file.modified } : {}) }
+        if (action === 'finder') { await api.backend.call('polybox.reveal', request); return }
+        const relPath = await api.backend.call<string>('polybox.keep', request)
         if (action === 'valley' || action === 'tab') {
           const own = `plugins/data/${api.pluginId}/`
           const at = relPath.indexOf(own)
           if (at < 0) throw new Error('formatError')
           const result = await api.files.openOwnData(relPath.slice(at + own.length), { newTab: action === 'tab', title: file.name })
           if (result.status === 'refused') throw new Error(refusals[result.reason] ?? 'serviceError')
-        } else if (action === 'system') api.files.openWithDefaultApp(relPath)
-        else api.files.revealInFinder(relPath)
+        } else api.files.openWithDefaultApp(relPath)
       } catch (error) { setOpenError(problem(error)) }
       finally { setOpening(current => current === file.path ? '' : current) }
     }
@@ -637,6 +790,7 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
       named.delete(token)
       nameMissing()
       setRevision(value => value + 1)
+      if (isSynced(token)) runSync(token)
     }
     const fileProps = (file: PolyboxFile, className: string) => ({
       key: file.path, type: 'button', className: `${className}${file.isFolder ? ' folder' : ''}`, 'data-path': file.path,
@@ -648,7 +802,7 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
     })
     const body = locked && !files ? h(PasswordForm, { token, stale: listing.code === 'polyboxWrongPassword', onUnlocked: unlocked })
       : listing.error && !files ? h('div', { className: 'poly-note error', role: 'alert' }, listing.error)
-      : !files ? (listing.loading ? null : h('div', { className: 'poly-note' }, t('polybox.folderEmpty')))
+      : !files ? (listing.loading ? (view === 'grid' ? skeleton.tiles(t('polybox.loading'), 12) : skeleton.files(t('polybox.loading'), 10)) : h('div', { className: 'poly-note' }, t('polybox.folderEmpty')))
       : !files.length ? h('div', { className: 'poly-note' }, t('polybox.folderEmpty'))
       : view === 'grid' ? h(React.Fragment, null, files.map(file => h('button', fileProps(file, 'pbx-tile'),
         h('span', { className: 'pbx-tile-icon' }, h(FaIcon, { glyph: fileGlyph(file) })),
@@ -665,21 +819,34 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
     React.useEffect(() => { if (!copied) return; const timer = setTimeout(() => setCopied(false), 1500); return () => clearTimeout(timer) }, [copied])
     const copyLink = () => { api.ui.writeClipboardText(shareLink).then(() => setCopied(true), () => setOpenError(t('polybox.copyFailed'))) }
     const copyLabel = copied ? t('polybox.copied') : t('polybox.copyLink')
+    const downloading = synced && isDownloading(status)
+    const syncLabel = synced ? syncText(status) : t('polybox.sync.start')
+    const onSync = async (event: MouseEvent) => {
+      if (!synced) { setSync(token, true); return }
+      pickSync(token, await api.ui.openMenu(syncItems(token), { anchor: event.currentTarget as HTMLElement, align: 'end' }))
+    }
+    /** What keeps a downloaded subject from being complete; the connection's own error is already said by the listing. */
+    const syncNote = !synced || status.state === 'running' ? ''
+      : status.state === 'error' ? (status.error === listing.code ? '' : fill(t('polybox.sync.failed'), { reason: errorText(status.error) }))
+      : status.failed ? fill(t('polybox.sync.missing'), { count: status.failed }) : ''
     const viewLabel = t(view === 'grid' ? 'polybox.view.list' : 'polybox.view.grid')
     return h('div', { className: 'poly-page' },
       h('div', { className: 'poly-bar poly-page-head' },
-        h('span', { className: 'poly-bar-balance triple', 'aria-hidden': true }),
+        h('span', { className: 'poly-bar-balance quadruple', 'aria-hidden': true }),
         h('h1', { className: 'poly-page-title', title }, title),
         h('button', { type: 'button', className: 'poly-icon-btn', title: viewLabel, 'aria-label': viewLabel, 'aria-pressed': view === 'grid', onClick: () => void api.settings.set('polyboxView', view === 'grid' ? 'list' : 'grid') }, h(Icon, { shapes: view === 'grid' ? LIST : GRID })),
+        h('button', { type: 'button', className: `poly-icon-btn pbx-sync${synced ? status.state === 'error' && !status.at ? ' error' : ' on' : ''}`, title: syncLabel, 'aria-label': syncLabel, 'aria-pressed': synced, 'aria-haspopup': synced ? 'menu' : undefined, disabled: !link || !synced && locked, onClick: (event: MouseEvent) => void onSync(event) }, h(Icon, { shapes: synced && status.at && !downloading ? CHECK : DOWNLOAD })),
         h('button', { type: 'button', className: `poly-icon-btn pbx-copy${copied ? ' done' : ''}`, title: `${copyLabel} (${shareLink})`, 'aria-label': copyLabel, onClick: copyLink }, h(Icon, { shapes: copied ? CHECK : COPY })),
-        h('button', { type: 'button', className: `poly-icon-btn${listing.loading && revision > 0 ? ' spinning' : ''}`, title: t('refresh'), 'aria-label': t('refresh'), onClick: () => setRevision(value => value + 1) }, h(Icon, { shapes: REFRESH }))),
-      h('div', { className: 'poly-bar pbx-path' }, h('nav', { className: 'pbx-crumbs', 'aria-label': t('polybox.path') },
+        h('button', { type: 'button', className: `poly-icon-btn${listing.loading && revision > 0 ? ' spinning' : ''}`, title: t('refresh'), 'aria-label': t('refresh'), onClick: () => { setRevision(value => value + 1); if (synced) runSync(token) } }, h(Icon, { shapes: REFRESH }))),
+      h('div', { className: `poly-bar pbx-path${downloading ? ' downloading' : ''}` }, h('nav', { className: 'pbx-crumbs', 'aria-label': t('polybox.path') },
         ...crumbs.flatMap((crumb, index) => [
           index > 1 ? h('span', { key: `sep${index}`, className: 'pbx-crumb-sep', 'aria-hidden': true }, h(Icon, { shapes: SLASH })) : null,
           h('button', { key: crumb.path || '/', type: 'button', className: `pbx-crumb${index ? '' : ' root'}`, 'aria-current': index === crumbs.length - 1 ? 'page' : undefined, title: index ? crumb.label : title, 'aria-label': index ? undefined : title, onClick: () => { if (index < crumbs.length - 1) setPath(crumb.path) } },
             index ? h('span', { className: 'pbx-crumb-label' }, crumb.label) : h(Icon, { shapes: SLASH }))
-        ]))),
-      view === 'list' && files?.length ? h('div', { className: 'poly-bar pbx-columns', role: 'toolbar', 'aria-label': t('polybox.sort.label') },
+        ])),
+        downloading ? h('span', { className: 'pbx-progress', role: 'status' }, progressText(status)) : null,
+        downloading ? h('span', { className: 'pbx-progress-line', style: { width: `${Math.round(shareOf(status) * 100)}%` }, 'aria-hidden': true }) : null),
+      view === 'list' && (files?.length || (!files && listing.loading)) ? h('div', { className: 'poly-bar pbx-columns', role: 'toolbar', 'aria-label': t('polybox.sort.label') },
         ...(['name', 'created', 'modified', 'size'] as SortKey[]).map(key => {
           const active = sort.key === key
           const label = t(`polybox.column.${key}`)
@@ -688,15 +855,17 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
             title: fill(t(active && sort.dir === 'asc' ? 'polybox.sort.desc' : 'polybox.sort.asc'), { column: label }), onClick: () => sortBy(key)
           }, h('span', { className: 'pbx-col-label' }, label), active ? h('span', { className: 'pbx-col-arrow', 'aria-hidden': true }, h(Icon, { shapes: sort.dir === 'asc' ? ARROW_UP : ARROW_DOWN })) : null)
         })) : null,
-      h('div', { className: 'poly-list' }, h('div', { className: view === 'grid' && files?.length ? 'pbx-grid' : 'pbx-files' }, body,
-        listing.error && files ? h('div', { className: 'poly-note error', role: 'alert' }, listing.error) : null,
+      h('div', { className: 'poly-list' }, locked && files ? h(PasswordForm, { token, stale: listing.code === 'polyboxWrongPassword', onUnlocked: unlocked }) : null,
+        h('div', { className: view === 'grid' && files?.length ? 'pbx-grid' : 'pbx-files' }, body,
+        syncNote ? h('div', { className: 'poly-note', role: 'status' }, syncNote) : null,
+        listing.error && files && !locked ? h('div', { className: 'poly-note error', role: 'alert' }, listing.error) : null,
         openError ? h('div', { className: 'poly-note error', role: 'alert' }, openError) : null)))
   }
 
   /** Instance `polybox`: every subject, each opening its page. */
   function OverviewPage({ instanceId }: { instanceId?: string }): Node {
     const links = useLinks()
-    React.useEffect(() => { api.workspace.setMainTabTitle(t('polybox.title'), instanceId) }, [instanceId, api.ui.language()])
+    React.useEffect(() => { titleTab(api, t('polybox.title'), instanceId) }, [instanceId, api.ui.language()])
     return h('div', { className: 'poly-page' },
       h('div', { className: 'poly-bar poly-page-head' }, h('h1', { className: 'poly-page-title' }, t('polybox.title'))),
       h('div', { className: 'poly-list' }, h('div', { className: 'pbx-files' }, links.length
@@ -713,5 +882,54 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
     return token ? h(SubjectPage, { key: token, token, instanceId, navigation }) : h(OverviewPage, { instanceId })
   }
 
-  return { PolyboxPanelBody, PolyboxPage, openPolybox }
+  const info = createInfo(api)
+  /** The open subject's facts: its name, the shown folder with what it holds, its size and last change, the share link. */
+  function SubjectInfo({ token }: { token: string }): Node {
+    const links = useLinks()
+    const [, setTick] = React.useState(0)
+    React.useEffect(() => { const bump = () => setTick(value => value + 1); shownListeners.add(bump); bump(); return () => { shownListeners.delete(bump) } }, [])
+    useSyncs()
+    const link = links.find(row => shareToken(row.url) === token)
+    const status = link?.sync ? statusOf(token) : null
+    const trail = folders.get(token)
+    const path = trail?.stack[trail.index] ?? ''
+    const key = `${token}:${path}`
+    const files = listings.get(key)
+    if (!files && !failures.has(key)) return info.loading(t('polybox.loading'))
+    const locale = api.ui.language() || 'en'
+    const own = (files ?? []).filter(file => !file.isFolder)
+    const modified = (files ?? []).flatMap(file => file.modified ? [file.modified] : []).sort().at(-1)
+    return info.rows([
+      ['subject', t('info.subject'), link ? subjectName(link) : token],
+      ['folder', t('info.folder'), `/${path}`],
+      ['folders', t('info.folders'), files ? String(files.length - own.length) : null],
+      ['files', t('info.files'), files ? String(own.length) : null],
+      ['size', t('polybox.column.size'), own.length ? formatSize(own.reduce((sum, file) => sum + (file.size ?? 0), 0), locale) : null],
+      ['modified', t('polybox.column.modified'), formatDate(modified, locale)],
+      ['sync', t('info.sync'), status ? (status.state === 'done' ? t('polybox.sync.on') : syncText(status)) : null],
+      ['synced', t('info.synced'), status ? formatTime(status.at) : null],
+      ['problem', t('polybox.title'), files ? null : failures.get(key)],
+      ['share', t('info.share'), info.link(sharePageUrl(token), new URL(sharePageUrl(token)).host)]
+    ])
+  }
+
+  function PolyboxInfo({ instanceId }: { instanceId?: string }): Node {
+    const links = useLinks()
+    const token = subjectOf(instanceId)
+    return token ? h(SubjectInfo, { key: token, token }) : info.rows([['subjects', t('info.subjects'), String(links.length)]])
+  }
+
+  const pages: PolyboxPages = {
+    subscribe: listener => { shownListeners.add(listener); return () => { shownListeners.delete(listener) } },
+    pathOf: token => { const trail = folders.get(token); return trail?.stack[trail.index] ?? '' },
+    showFolder: (token, path) => {
+      const trail = folders.get(token) ?? { stack: [''], index: 0 }
+      if (trail.stack[trail.index] === path) return
+      folders.set(token, { stack: [...trail.stack.slice(0, trail.index + 1), path].slice(-100), index: Math.min(trail.index + 1, 99) })
+      shownChanged()
+    },
+    controllerOf: token => controllers.get(token)
+  }
+
+  return { PolyboxPanelBody, PolyboxPage, PolyboxInfo, openPolybox, pages }
 }

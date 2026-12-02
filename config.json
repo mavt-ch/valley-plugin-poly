@@ -352,6 +352,9 @@
               "folder": {
                 "type": "string",
                 "maxLength": 40
+              },
+              "sync": {
+                "type": "boolean"
               }
             }
           }
@@ -617,6 +620,16 @@
     {
       "id": "metadataPanel.segment",
       "kind": "extension",
+      "version": "1.0.0"
+    },
+    {
+      "id": "workspace.surface",
+      "kind": "extension",
+      "version": "1.0.0"
+    },
+    {
+      "id": "workspace.bookmark",
+      "kind": "service",
       "version": "1.0.0"
     }
   ]

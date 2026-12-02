@@ -1,4 +1,4 @@
-import { React } from './runtime'
+import { React, skeletons } from './runtime'
 import { campusText, uiText } from './localization'
 import { loadModel, useCity } from './store'
 import { formatDate, formatMetres, formatNumber } from './format'
@@ -13,6 +13,7 @@ export function CityProperties() {
   const index = city.index
   return (
     <div className="z3d-options">
+      {city.status === 'loading' && skeletons().facts(uiText('model.loading'), 4)}
       {city.status === 'missing' && <div className="z3d-note"><MissingModel /></div>}
       {city.status === 'error' && <div className="z3d-note z3d-error">{city.error}</div>}
       {city.selected && (

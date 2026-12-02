@@ -5,6 +5,9 @@
  * through the hidden `elinkDate` setting; a past day falls back to today.
  */
 import type { ValleyPluginApi } from '@valley/plugin-sdk'
+import { createInfo } from '../info'
+import { titleTab } from '../titles'
+import { createSkeletons } from '../skeleton'
 import { ELINK_INSTANCE, isElinkDate, isWeekend, minutesUntil, routeOf, upcoming, type Departure, type ElinkDay, type ElinkDirection } from './model'
 
 /** A bus seen from the front: body, windscreen, lights and wheels. */
@@ -60,6 +63,7 @@ export function createElinkViews(api: ValleyPluginApi, t: (key: string) => strin
   const h = React.createElement
   type Node = ReturnType<typeof h>
 
+  const skeleton = createSkeletons(React)
   const Icon = ({ shapes }: { shapes: string[] }): Node => h('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.75, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
     ...shapes.map(d => h('path', { key: d, d })))
   const fill = (template: string, values: Record<string, string | number>) => Object.entries(values).reduce((text, [name, value]) => text.replace(`{${name}}`, String(value)), template)
@@ -169,7 +173,7 @@ export function createElinkViews(api: ValleyPluginApi, t: (key: string) => strin
     const directions = served(day.data)
     const isToday = date === localDate(now)
     const body = day.error ? h('div', { className: 'poly-note error', role: 'alert' }, day.error)
-      : !day.data ? h('div', { className: 'poly-note' }, t('elink.loading'))
+      : !day.data ? skeleton.departures(t('elink.loading'), '', 2, SHOWN, false)
       : !directions.length ? h(NoService, { date })
       : h(React.Fragment, null, ...directions.map(direction => h(DirectionSummary, { key: direction.id, direction, date, now, isToday })))
     return h(React.Fragment, null,
@@ -196,9 +200,9 @@ export function createElinkViews(api: ValleyPluginApi, t: (key: string) => strin
     const day = useElinkDay(date, revision)
     const directions = served(day.data)
     const isToday = date === localDate(now)
-    React.useEffect(() => { api.workspace.setMainTabTitle(t('elink.title'), instanceId) }, [instanceId, api.ui.language()])
+    React.useEffect(() => { titleTab(api, t('elink.title'), instanceId) }, [instanceId, api.ui.language()])
     const content = day.error ? h('div', { className: 'poly-note error', role: 'alert' }, day.error)
-      : !day.data ? h('div', { className: 'poly-note' }, t('elink.loading'))
+      : !day.data ? skeleton.departures(t('elink.loading'), 'elink-columns', 4, 10, true)
       : !directions.length ? h(NoService, { date })
       : h('div', { className: 'elink-columns' }, directions.map(direction => h(DirectionColumn, { key: direction.id, direction, date, now, isToday })))
     return h('div', { className: 'poly-page' },
@@ -209,5 +213,23 @@ export function createElinkViews(api: ValleyPluginApi, t: (key: string) => strin
       h('div', { className: 'poly-list' }, h('div', { className: 'poly-page-inner' }, content, h('div', { className: 'elink-credit' }, t('elink.credit')))))
   }
 
-  return { ElinkPanelBody, ElinkPage, openElink }
+  const info = createInfo(api)
+  /** The timetable's facts: the day, then every direction's runs, first and last one and today the next. */
+  function ElinkInfo(): Node {
+    const { date, now } = useDay()
+    const day = useElinkDay(date, 0)
+    if (day.error) return info.note(day.error)
+    if (!day.data) return info.loading(t('elink.loading'))
+    const directions = served(day.data)
+    return info.rows([
+      ['day', t('info.day'), dayTitle(date)],
+      ['runs', t('info.runs'), directions.length ? String(directions.reduce((sum, row) => sum + row.departures.length, 0)) : t(isWeekend(date) ? 'elink.weekend' : 'elink.noService')],
+      ...directions.map(({ id, departures }): [string, string, unknown] => {
+        const next = date === localDate(now) ? upcoming(date, departures, now)[0] : undefined
+        return [id, t(`elink.direction.${id}`), h(React.Fragment, null, `${departures[0].time}–${departures.at(-1)!.time}`, h('small', null, next ? `${runsLabel(departures.length)} · ${fill(t('info.next'), { time: next.time })}` : runsLabel(departures.length)))]
+      })
+    ])
+  }
+
+  return { ElinkPanelBody, ElinkPage, ElinkInfo, openElink }
 }

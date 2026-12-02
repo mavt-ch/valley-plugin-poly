@@ -11,10 +11,11 @@
 import type { ValleyPluginApi } from '@valley/plugin-sdk'
 import { paletteCssContrast, paletteCssValue } from '@valley/plugin-sdk/palette'
 import {
-  CAMPUSES, addDays, defaultService, dishesOf, formatPrice, hasFilters, priceFor, pricesInOrder, isDate, menuOf, mondayOf, openState, openingOf, placeInstance, placeOf, sourceLanguage, today,
+  CAMPUSES, MENU_INSTANCE, addDays, defaultService, dishesOf, formatPrice, hasFilters, priceFor, pricesInOrder, isDate, menuOf, mondayOf, openState, openingOf, placeInstance, placeOf, sourceLanguage, today,
   type Campus, type Dish, type DishDetail, type Filters, type Location, type Outlet, type Price, type PriceGroup, type Service
 } from './model'
 import { CampusPanelBody } from './campus/Panel'
+import { CampusInfo } from './campus/Info'
 import { CampusPage } from './campus/Page'
 import { isCampusInstance, openCampus } from './campus/store'
 import { BUS_ICON, createElinkViews } from './elink/views'
@@ -22,6 +23,9 @@ import { isElinkInstance } from './elink/model'
 import { NEWS_ICON, createNewsViews } from './news/views'
 import { isNewsInstance } from './news/model'
 import { POLYBOX_ICON, createPolyboxViews } from './polybox/views'
+import { createInfo, type InfoProps } from './info'
+import { titleTab } from './titles'
+import { createSkeletons } from './skeleton'
 import { isPolyboxInstance } from './polybox/model'
 
 export const VIEWS_CSS = `
@@ -195,7 +199,9 @@ const CAMPUS_ICONS: Record<Campus, Shapes> = {
  */
 export type Mode = 'elink' | 'menu' | 'campus' | 'news' | 'polybox'
 export const MODES: Mode[] = ['elink', 'menu', 'campus', 'news', 'polybox']
-const MODE_ICONS: Record<Mode, Shapes> = { elink: BUS_ICON, menu: DISH, campus: CAMPUS_ICONS.eth, news: NEWS_ICON, polybox: POLYBOX_ICON }
+export const MODE_ICONS: Record<Mode, Shapes> = { elink: BUS_ICON, menu: DISH, campus: CAMPUS_ICONS.eth, news: NEWS_ICON, polybox: POLYBOX_ICON }
+/** The catalog key of a feature's name. */
+export const modeTitleKey = (mode: Mode) => mode === 'campus' ? 'campusMap.title' : `${mode}.title`
 /** The saved tab order: every mode once, unknown or repeated entries dropped, missing ones appended in the default order. */
 export function tabOrderOf(value: unknown): Mode[] {
   const saved = Array.isArray(value) ? value.filter((item): item is Mode => MODES.includes(item as Mode)) : []
@@ -224,11 +230,12 @@ const FILTER_KEYS = [['vegetarian', 'onlyVegetarian'], ['vegan', 'onlyVegan'], [
 type State<T> = { data: T | null; error: string; loading: boolean }
 type Day = { date: string; service: Service }
 
-export function registerPolyViews(api: ValleyPluginApi, { t }: { t: (key: string) => string }): void {
+export function registerPolyViews(api: ValleyPluginApi, { t }: { t: (key: string) => string }) {
   const React = api.React
   const h = React.createElement
   type Node = ReturnType<typeof h>
 
+  const skeleton = createSkeletons(React)
   const Icon = ({ shapes }: { shapes: Shapes }): Node => h('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.75, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
     ...shapes.map(d => h('path', { key: d, d })))
   const problem = (error: unknown) => { const key = `error.${error instanceof Error ? error.message : ''}`; return t(key) === key ? t('error.serviceError') : t(key) }
@@ -269,17 +276,18 @@ export function registerPolyViews(api: ValleyPluginApi, { t }: { t: (key: string
 
   /** A backend answer for `key`, reloaded when the key or `revision` changes; `revision` > 0 asks past the cache. */
   function useAnswer<T>(key: string | null, revision: number, load: (fresh: boolean) => Promise<T>): State<T> {
-    const [state, setState] = React.useState<State<T>>({ data: null, error: '', loading: key !== null })
+    const [state, setState] = React.useState<State<T> & { key: string | null }>({ key, data: null, error: '', loading: key !== null })
     React.useEffect(() => {
       if (key === null) return
       let live = true
-      setState(previous => ({ data: previous.data, error: '', loading: true }))
+      setState(previous => ({ key, data: previous.key === key ? previous.data : null, error: '', loading: true }))
       load(revision > 0).then(
-        data => { if (live) setState({ data, error: '', loading: false }) },
-        error => { if (live) setState({ data: null, error: problem(error), loading: false }) })
+        data => { if (live) setState({ key, data, error: '', loading: false }) },
+        error => { if (live) setState({ key, data: null, error: problem(error), loading: false }) })
       return () => { live = false }
     }, [key, revision])
-    return state
+    // Another week's answer is never shown as this one's: it is loading until its own arrives.
+    return state.key === key ? state : { data: null, error: '', loading: key !== null }
   }
 
   /** True once the element has come near the visible part of its own window. */
@@ -382,7 +390,8 @@ export function registerPolyViews(api: ValleyPluginApi, { t }: { t: (key: string
       h('span', { className: 'poly-card-body' },
         h('span', { className: 'poly-dish-top' },
           h('span', { className: 'poly-dish-line' }, dish.line),
-          price.short ? h('span', { className: 'poly-dish-price', title: price.long, 'aria-label': price.long }, price.short) : null),
+          price.short ? h('span', { className: 'poly-dish-price', title: price.long, 'aria-label': price.long }, price.short)
+            : dish.detail && !dish.prices.length && !detail.data && !detail.error ? skeleton.bar(64, { className: 'poly-dish-price' }) : null),
         h('span', { className: 'poly-dish-name' }, dish.name),
         dish.description ? h('span', { className: 'poly-dish-description' }, dish.description) : null,
         h('span', { className: 'poly-dish-allergens' }, dish.allergens.length ? `${t('allergens')}: ${dish.allergens.join(', ')}` : t('allergens.none')),
@@ -401,7 +410,9 @@ export function registerPolyViews(api: ValleyPluginApi, { t }: { t: (key: string
   }
   const where = (location: Location) => [location.area, location.place].filter(Boolean).join(' · ')
 
-  const openPlace = (location: Location, newTab: boolean) => api.workspace.openMainTab({ instanceId: placeInstance(location.id), title: location.name, newTab })
+  /** Every place's name once read, so a page opens under its name at once (2 Dec: the tab flashed "Menu plan" between two places). */
+  const names = new Map<string, string>()
+  const openPlace = (location: Location, newTab: boolean) => { names.set(location.id, location.name); api.workspace.openMainTab({ instanceId: placeInstance(location.id), title: location.name, newTab }) }
   const placeMenu = async (event: MouseEvent, location: Location, refresh: () => void) => {
     event.preventDefault()
     const choice = await api.ui.openMenu([
@@ -520,7 +531,7 @@ export function registerPolyViews(api: ValleyPluginApi, { t }: { t: (key: string
       },
       h('span', { className: 'poly-tile-icon' }, h(Icon, { shapes: TAG_ICONS[campus] })),
       h('span', null, label),
-      h('span', { className: 'poly-tile-count' }, places.pending[campus] && !count ? '…' : String(count)))
+      h('span', { className: 'poly-tile-count' }, places.pending[campus] && !count ? skeleton.bar(8) : String(count)))
     }))
   }
 
@@ -557,10 +568,10 @@ export function registerPolyViews(api: ValleyPluginApi, { t }: { t: (key: string
     h(Star, { location, preferences }))
   }
 
-  /** The note under a tag's list: still loading, nothing after the filters, or nothing that day. */
+  const loadingLabel = (tag: Tag, listed: Location[]) => t(tag === 'uzh' || listed.length ? 'loading.uzh' : 'loading')
+  /** The note of a tag's list that has loaded without a place to show: nothing after the filters, or nothing that day. */
   function listNote(places: Places, tag: Tag, listed: Location[], preferences: Preferences) {
-    if (places.pending[tag] && !listed.length) return t(tag === 'uzh' ? 'loading.uzh' : 'loading')
-    if (listed.length) return places.pending[tag] ? t('loading.uzh') : ''
+    if (places.pending[tag] || listed.length) return ''
     if (places.byTag[tag].length) return t('empty.filtered')
     return t(tag === 'favorites' ? 'empty.favorites' : `empty.${preferences.service}`)
   }
@@ -571,10 +582,14 @@ export function registerPolyViews(api: ValleyPluginApi, { t }: { t: (key: string
     const listed = places.byTag[campus].filter(location => places.count(location) > 0)
     const rows = listed.map(location => h(PlaceRow, { key: location.id, location, preferences, count: places.count(location), active: open === placeInstance(location.id), tag: campus, refresh }))
     const note = listNote(places, campus, listed, preferences)
-    return h(React.Fragment, null, ...rows, note ? h('div', { className: 'poly-note' }, note) : null)
+    // Favourites show as many rows as are still expected, the campuses a list's worth; below loaded places two more.
+    const missing = campus === 'favorites' ? preferences.favorites.length - listed.length : listed.length ? 2 : 6
+    return h(React.Fragment, null, ...rows,
+      places.pending[campus] && missing > 0 ? skeleton.places(loadingLabel(campus, listed), Math.min(missing, 6)) : null,
+      note ? h('div', { className: 'poly-note' }, note) : null)
   }
 
-  const modeTitle = (mode: Mode) => t(mode === 'elink' ? 'elink.title' : mode === 'campus' ? 'campusMap.title' : mode === 'news' ? 'news.title' : mode === 'polybox' ? 'polybox.title' : 'menu.title')
+  const modeTitle = (mode: Mode) => t(modeTitleKey(mode))
   const elink = createElinkViews(api, t)
   const news = createNewsViews(api, t)
   const polybox = createPolyboxViews(api, t)
@@ -647,7 +662,7 @@ export function registerPolyViews(api: ValleyPluginApi, { t }: { t: (key: string
   /** Row 1: the shown feature's name and the page button, which opens that feature's page. */
   function PanelHeader({ preferences }: { preferences: Preferences }): Node {
     const mode = preferences.mode
-    const open = (newTab: boolean) => mode === 'elink' ? elink.openElink(newTab) : mode === 'campus' ? openCampus(t('campusMap.title'), newTab) : mode === 'news' ? news.openNews(newTab) : mode === 'polybox' ? polybox.openPolybox(newTab) : api.workspace.openMainTab({ newTab })
+    const open = (newTab: boolean) => mode === 'elink' ? elink.openElink(newTab) : mode === 'campus' ? openCampus(t('campusMap.title'), newTab) : mode === 'news' ? news.openNews(newTab) : mode === 'polybox' ? polybox.openPolybox(newTab) : api.workspace.openMainTab({ instanceId: MENU_INSTANCE, title: t('menu.title'), newTab })
     const label = t(mode === 'elink' ? 'elink.openPage' : mode === 'campus' ? 'campusMap.openPage' : mode === 'news' ? 'news.openPage' : mode === 'polybox' ? 'polybox.openPage' : 'openPage')
     return h('div', { className: 'panel-header' },
       h('span', { className: 'panel-title' }, modeTitle(preferences.mode)),
@@ -702,17 +717,19 @@ export function registerPolyViews(api: ValleyPluginApi, { t }: { t: (key: string
   const scroll = (...children: (Node | null)[]): Node => h('div', { className: 'poly-list' }, h('div', { className: 'poly-page-inner' }, ...children))
 
   /** One place's page: a fixed bar with its location and hours, then its menus as cards; its name stands in the page's first bar. */
-  function PlaceBody({ place, preferences, revision, onTitle, onLocation }: { place: NonNullable<ReturnType<typeof placeOf>>; preferences: Preferences; revision: number; onTitle: (title: string) => void; onLocation: (location: Location | null) => void }): Node {
+  function PlaceBody({ place, preferences, revision, onTitle, onLocation, onWaiting }: { place: NonNullable<ReturnType<typeof placeOf>>; preferences: Preferences; revision: number; onTitle: (title: string) => void; onLocation: (location: Location | null) => void; onWaiting: (waiting: boolean) => void }): Node {
     const monday = mondayOf(preferences.date)
     const eth = useEthWeek(preferences, revision, place.source === 'eth')
     const uzh = useAnswer<Location>(place.source === 'uzh' ? `${preferences.language}:${place.key}:${monday}` : null, revision,
       fresh => api.backend.call<Location>('uzh.week', { path: place.key, monday, language: preferences.language, fresh }))
     const state = place.source === 'eth' ? eth : uzh
     const location = place.source === 'eth' ? eth.data?.find(row => row.id === place.id) ?? null : uzh.data
-    React.useEffect(() => { if (location) onTitle(location.name); onLocation(location) }, [location])
-    const facts = h('div', { className: 'poly-bar poly-facts' }, location ? h(PlaceFacts, { location, preferences }) : null)
+    React.useEffect(() => { if (location) { names.set(location.id, location.name); onTitle(location.name) } onLocation(location) }, [location])
+    const waiting = !location && state.loading
+    React.useEffect(() => { onWaiting(waiting) }, [waiting])
+    const facts = h('div', { className: 'poly-bar poly-facts' }, location ? h(PlaceFacts, { location, preferences }) : waiting ? h('div', { className: 'poly-facts-inner poly-skel-in', 'aria-hidden': true }, skeleton.bar(120), skeleton.bar(140), skeleton.bar(56)) : null)
     if (state.error) return h(React.Fragment, null, facts, scroll(h('div', { className: 'poly-note error', role: 'alert' }, state.error)))
-    if (!location) return h(React.Fragment, null, facts, scroll(h('div', { className: 'poly-note' }, state.loading ? t('loading') : t('error.notFound'))))
+    if (!location) return h(React.Fragment, null, facts, scroll(waiting ? skeleton.cards(t('loading'), 6) : h('div', { className: 'poly-note' }, t('error.notFound'))))
     return h(React.Fragment, null, facts, scroll(
       h(Cards, { location, preferences, revision }),
       h('div', { className: 'poly-credit' }, t(location.source === 'uzh' ? 'credit.uzh' : 'credit.eth'))))
@@ -735,6 +752,7 @@ export function registerPolyViews(api: ValleyPluginApi, { t }: { t: (key: string
           onContextMenu: (event: MouseEvent) => void placeMenu(event, location, refresh)
         }, h('span', { className: 'poly-place-link-name' }, location.name), h('span', { className: 'poly-place-link-meta' }, where(location))),
         h(Cards, { location, preferences, revision }))),
+      places.pending[active] ? h('section', { className: 'poly-section' }, h('div', { className: 'poly-skel-heading poly-skel-in' }, skeleton.bar(180, { height: 16 })), skeleton.cards(loadingLabel(active, listed), listed.length ? 3 : 6)) : null,
       listNote(places, active, listed, preferences) ? h('div', { className: 'poly-note' }, listNote(places, active, listed, preferences)) : null,
       h('div', { className: 'poly-credit' }, t(active === 'uzh' ? 'credit.uzh' : active === 'favorites' ? 'credit.both' : 'credit.eth')))
   }
@@ -743,20 +761,87 @@ export function registerPolyViews(api: ValleyPluginApi, { t }: { t: (key: string
     const preferences = usePreferences()
     const { revision, refreshing, refresh } = useRefresh()
     const place = placeOf(instanceId)
-    const [title, setTitle] = React.useState('')
+    const [title, setTitle] = React.useState(() => place ? names.get(place.id) ?? '' : '')
     const [location, setLocation] = React.useState<Location | null>(null)
-    React.useEffect(() => { api.workspace.setMainTabTitle(place ? title || t('menu.title') : t('menu.title'), instanceId) }, [instanceId, title, api.ui.language()])
+    const [waiting, setWaiting] = React.useState(Boolean(place))
+    // A place's tab keeps its name until this page knows it; only a place that could not be read falls back to the feature's.
+    const tabTitle = place ? title || (waiting ? '' : t('menu.title')) : t('menu.title')
+    React.useEffect(() => { if (tabTitle) titleTab(api, tabTitle, instanceId) }, [instanceId, tabTitle])
     return h('div', { className: 'poly-page' },
       h('div', { className: 'poly-bar poly-page-head' },
         h('span', { className: `poly-bar-balance${place ? ' double' : ''}`, 'aria-hidden': true }),
-        h('h1', { className: 'poly-page-title' }, title),
+        h('h1', { className: 'poly-page-title' }, title || (waiting ? skeleton.bar(160, { height: 14, className: 'poly-skel-in' }) : '')),
         place && location ? h(Star, { location, preferences }) : place ? h('span', { className: 'poly-bar-balance', 'aria-hidden': true }) : null,
         h('button', { type: 'button', className: `poly-icon-btn${refreshing ? ' spinning' : ''}`, title: t('refresh'), 'aria-label': t('refresh'), onClick: refresh }, h(Icon, { shapes: REFRESH }))),
-      place ? h(PlaceBody, { place, preferences, revision, onTitle: setTitle, onLocation: setLocation }) : h(OverviewBody, { preferences, revision, refresh, onTitle: setTitle }))
+      place ? h(PlaceBody, { place, preferences, revision, onTitle: setTitle, onLocation: setLocation, onWaiting: setWaiting }) : h(OverviewBody, { preferences, revision, refresh, onTitle: setTitle }))
+  }
+
+  const info = createInfo(api)
+  /** A place's facts for the chosen day and meal. */
+  function PlaceInfo({ place }: { place: NonNullable<ReturnType<typeof placeOf>> }): Node {
+    const preferences = usePreferences()
+    const { date, service, filters, locale } = preferences
+    const monday = mondayOf(date)
+    const eth = useEthWeek(preferences, 0, place.source === 'eth')
+    const uzh = useAnswer<Location>(place.source === 'uzh' ? `${preferences.language}:${place.key}:${monday}` : null, 0,
+      fresh => api.backend.call<Location>('uzh.week', { path: place.key, monday, language: preferences.language, fresh }))
+    const state = place.source === 'eth' ? eth : uzh
+    const location = place.source === 'eth' ? eth.data?.find(row => row.id === place.id) ?? null : uzh.data
+    if (state.error) return info.note(state.error)
+    if (!location) return state.loading ? info.loading(t('loading')) : info.note(t('error.notFound'))
+    const menu = menuOf(location, date, service)
+    const dishes = dishesOf(location, date, service, filters)
+    const diet = (kinds: string[]) => String(dishes.filter(dish => dish.diet && kinds.includes(dish.diet)).length)
+    const prices = dishes.flatMap(dish => preferences.prices === 'all' ? dish.prices : [priceFor(dish.prices, preferences.prices) ?? []].flat()).map(row => row.price).sort((a, b) => a - b)
+    const range = prices.length ? [...new Set([prices[0], prices.at(-1)!])].map(price => price.toFixed(2)).join('–') : ''
+    return info.rows([
+      ['place', t('info.place'), location.name],
+      ['campus', t('campus.label'), t(`campus.${location.campus}.title`)],
+      ['location', t('info.location'), where(location)],
+      ['day', t('info.day'), dayTitle(date, locale)],
+      ['meal', t('service.label'), t(`service.${service}`)],
+      ['hours', t('info.hours'), openingOf(location, date, service) ? h(OpeningLabel, { location, date, service }) : null],
+      ['serving', t('info.serving'), menu?.from && menu.to ? `${menu.from}–${menu.to}` : null],
+      ['menus', t('info.menus'), menu ? String(dishes.length) : t('empty.location')],
+      ['vegetarian', t('filter.vegetarian'), dishes.length ? diet(['vegetarian', 'vegan']) : null],
+      ['vegan', t('filter.vegan'), dishes.length ? diet(['vegan']) : null],
+      ['prices', t('prices'), range ? `CHF ${range}${preferences.prices === 'all' ? '' : ` · ${t(`price.${preferences.prices}`)}`}` : null],
+      ['website', t('info.website'), location.url ? info.link(location.url, hostOf(location.url)) : null]
+    ])
+  }
+  const hostOf = (url: string) => { try { return new URL(url).host } catch { return url } }
+
+  /** The menu overview's facts: the chosen campus with its places and menus for the day and meal. */
+  function MenuInfo(): Node {
+    const preferences = usePreferences()
+    const places = usePlaces(preferences, 0)
+    const { active } = campusTags(places, preferences.campus)
+    if (places.error[active]) return info.note(places.error[active])
+    const listed = places.byTag[active].filter(location => places.count(location) > 0)
+    if (places.pending[active] && !listed.length) return info.loading(loadingLabel(active, listed))
+    return info.rows([
+      ['campus', t('campus.label'), t(`campus.${active}.title`)],
+      ['day', t('info.day'), dayTitle(preferences.date, preferences.locale)],
+      ['meal', t('service.label'), t(`service.${preferences.service}`)],
+      ['places', t('info.places'), String(listed.length)],
+      ['menus', t('info.menus'), String(listed.reduce((sum, location) => sum + places.count(location), 0))],
+      ['filter', t('filter'), FILTER_KEYS.filter(([name]) => preferences.filters[name]).map(([name]) => t(`filter.${name}`)).join(', ')]
+    ])
+  }
+
+  /** The Properties Info tab: the facts of whatever Poly page is open (the same choice as `Page`). */
+  const Info = ({ instanceId }: InfoProps): Node => {
+    if (isElinkInstance(instanceId)) return h(elink.ElinkInfo, null)
+    if (isCampusInstance(instanceId)) return h(CampusInfo, null)
+    if (isNewsInstance(instanceId)) return h(news.NewsInfo, { instanceId })
+    if (isPolyboxInstance(instanceId)) return h(polybox.PolyboxInfo, { instanceId })
+    const place = placeOf(instanceId)
+    return place ? h(PlaceInfo, { place }) : h(MenuInfo, null)
   }
 
   api.registerView('poly.panel', Panel)
   /** The page: the eLink timetable for instance `elink`, the campus map for a `campus` (or 2.0.0's `city`) instance, ETH News for `news` or `news:<article>`, the Polybox table for `polybox`, else the menu plan. */
-  const Page = (props: { instanceId?: string }): Node => isElinkInstance(props.instanceId) ? h(elink.ElinkPage, props) : isCampusInstance(props.instanceId) ? h(CampusPage, null) : isNewsInstance(props.instanceId) ? h(news.NewsPage, props) : isPolyboxInstance(props.instanceId) ? h(polybox.PolyboxPage, props) : h(MenuPage, props)
+  const Page = (props: { instanceId?: string }): Node => isElinkInstance(props.instanceId) ? h(elink.ElinkPage, props) : isCampusInstance(props.instanceId) ? h(CampusPage, null) : isNewsInstance(props.instanceId) ? h(news.NewsPage, props) : isPolyboxInstance(props.instanceId) ? h(polybox.PolyboxPage, props) : h(MenuPage, { key: props.instanceId ?? '', ...props })
   api.registerView('poly.page', Page)
+  return { Info, polybox: polybox.pages }
 }

@@ -102,7 +102,8 @@ export function moveLink(links: PolyboxLink[], folders: PolyboxFolder[], url: st
   const folder = container(drop.target, folders, links, drop.place)
   if (folder === null) return links
   const rest = links.filter(link => link.url !== url)
-  const moved: PolyboxLink = { name: moving.name, url: moving.url, ...(folder ? { folder } : {}) }
+  const { folder: _folder, ...row } = moving
+  const moved: PolyboxLink = { ...row, ...(folder ? { folder } : {}) }
   let index: number
   if (drop.target.kind === 'link') {
     const targetUrl = drop.target.url

@@ -67,9 +67,9 @@ function harness(settings: Record<string, unknown> = {}, view = 'poly.panel', pr
   api.ui.hasModKey = (() => mod) as typeof api.ui.hasModKey
   initRuntime(api)
   resetCampus()
-  registerPolyViews(api, { t })
+  const { Info } = registerPolyViews(api, { t })
   const { container } = render(api.React.createElement(views.get(view)!, props))
-  return { api, calls, settings, open, openMainTab, setTitle, menu, container, setMod: (value: boolean) => { mod = value } }
+  return { api, Info, calls, settings, open, openMainTab, setTitle, menu, container, setMod: (value: boolean) => { mod = value } }
 }
 
 const tile = (label: RegExp) => screen.getByRole('button', { name: label })
@@ -200,7 +200,7 @@ describe('menu plan panel', () => {
     fireEvent(place(container, 'eth:1')!, new MouseEvent('auxclick', { bubbles: true, button: 1 }))
     expect(openMainTab).toHaveBeenLastCalledWith({ instanceId: 'place:eth:1', title: 'Test Hall', newTab: true })
     fireEvent.click(container.querySelector('.plugin-open-page')!)
-    expect(openMainTab).toHaveBeenLastCalledWith({ newTab: false })
+    expect(openMainTab).toHaveBeenLastCalledWith({ instanceId: 'menu', title: 'Menu plan', newTab: false })
   })
 
   it('filters the menu counts by diet and saves the filters', async () => {
@@ -296,6 +296,73 @@ describe('menu plan panel', () => {
     fireEvent.contextMenu(place(container, 'eth:1')!)
     await settle()
     expect(screen.getByRole('alert').textContent).toBe('The menu service could not be reached.')
+  })
+})
+
+describe('menu plan loading', () => {
+  it('draws place rows until the menus arrive, also for another week', async () => {
+    const { container } = harness()
+    const skeleton = container.querySelector('[role="status"][aria-label="Loading menus…"]')!
+    expect(skeleton.querySelectorAll('.poly-skel-row')).toHaveLength(6)
+    expect(container.querySelectorAll('.poly-tile')).toHaveLength(3)
+    expect(container.textContent).not.toContain('Loading')
+    await settle()
+    expect(container.querySelector('.poly-skel-row')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Next week' }))
+    expect(container.querySelectorAll('.poly-skel-row')).toHaveLength(6)
+    expect(container.querySelectorAll('.poly-tile')).toHaveLength(3)
+    expect(container.textContent).not.toContain('No lunch')
+    await settle()
+    expect(container.querySelector('.poly-skel-row')).toBeNull()
+  })
+
+  it('draws dish cards, the facts and the title until a place\'s menus arrive', async () => {
+    const { container } = harness({}, 'poly.page', { instanceId: 'place:eth:1' })
+    expect(container.querySelectorAll('.poly-skel-card')).toHaveLength(6)
+    expect(container.querySelector('.poly-facts .poly-skel')).not.toBeNull()
+    expect(container.querySelector('h1 .poly-skel')).not.toBeNull()
+    await settle()
+    expect(container.querySelector('.poly-skel')).toBeNull()
+  })
+
+  it('draws a section of cards on the overview until its campus arrives', async () => {
+    const { container } = harness({}, 'poly.page')
+    expect(container.querySelectorAll('.poly-skel-card')).toHaveLength(6)
+    await settle()
+    expect(container.querySelector('.poly-skel-card')).toBeNull()
+  })
+})
+
+describe('menu plan tab', () => {
+  it('opens a place under its name, never under the feature\'s name first', async () => {
+    const { api, container, setTitle } = harness()
+    await settle()
+    fireEvent.click(place(container, 'eth:1')!)
+    setTitle.mockClear()
+    const Page = (api.registerView as unknown as { mock: { calls: [string, ComponentType<Record<string, unknown>>][] } }).mock.calls.find(([key]) => key === 'poly.page')![1]
+    const page = render(api.React.createElement(Page, { instanceId: 'place:eth:1' }))
+    expect(page.container.querySelector('h1')!.textContent).toBe('Test Hall')
+    await settle()
+    expect(setTitle.mock.calls.map(call => call[0])).toEqual(['Test Hall'])
+    // A place opened without its name known keeps the tab's own name until it is read.
+    setTitle.mockClear()
+    render(api.React.createElement(Page, { instanceId: 'place:eth:2' }))
+    await settle()
+    expect(setTitle.mock.calls.map(call => call[0])).not.toContain('Menu plan')
+  })
+})
+
+describe('Info', () => {
+  const facts = (container: HTMLElement) => Object.fromEntries([...container.querySelectorAll('[data-info]')].map(row => [row.getAttribute('data-info'), row.querySelector('dd')!.textContent]))
+  it('shows the open place\'s facts, the overview\'s, the timetable\'s or the building\'s', async () => {
+    const { api, Info, settings } = harness({ campus: 'hoengg' })
+    await settle()
+    const info = async (instanceId?: string) => { const view = render(api.React.createElement(Info, { instanceId })); await settle(); return facts(view.container) }
+    expect(await info('place:eth:1')).toMatchObject({ place: 'Test Hall', campus: 'ETH Hönggerberg', location: 'HXX E 1', day: 'Wednesday, November 25, 2026', meal: 'Lunch', hours: 'Open now · 11:00–20:00', serving: '11:00–13:30', menus: '2' })
+    expect(await info('menu')).toEqual({ campus: 'ETH Hönggerberg', day: 'Wednesday, November 25, 2026', meal: 'Lunch', places: '1', menus: '2' })
+    settings.building = 'HG'
+    expect(await info('campus')).toMatchObject({ building: 'HG', campus: 'ETH Zentrum' })
+    expect(await info('polybox')).toEqual({ subjects: '0' })
   })
 })
 

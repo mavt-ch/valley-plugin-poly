@@ -458,6 +458,8 @@ export function openState(hours: Hours, date: string, now = new Date()): 'open' 
 }
 
 /** `place:<location id>`, the page instance of one place. */
+/** The menu plan's overview; a tab without an instance (saved before 2 Dec) is the overview too. */
+export const MENU_INSTANCE = 'menu'
 export const placeInstance = (id: string) => `place:${id}`
 export function placeOf(instanceId: string | undefined): { source: Source; key: string; id: string } | null {
   const match = /^place:(eth|uzh):(.+)$/.exec(instanceId ?? '')

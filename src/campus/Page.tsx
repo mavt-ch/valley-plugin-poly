@@ -1,4 +1,4 @@
-import { React, api } from '../city/runtime'
+import { React, api, skeletons } from '../city/runtime'
 import { campusText, uiText } from '../city/localization'
 import { CityStage, zoomCity } from '../city/CityView'
 import { setColorMode, setShowGround, useCity } from '../city/store'
@@ -114,7 +114,7 @@ function MapStage({ outlines, selected, rooms, room, focus, place }: { outlines:
 
   return (
     <div className="poly-map-stage" ref={stage}>
-      {status === 'loading' && <div className="z3d-message">{campusText('map.loading')}</div>}
+      {status === 'loading' && skeletons().map(campusText('map.loading'))}
       {status === 'error' && <div className="z3d-message"><span className="z3d-error">{campusText('map.failed')}</span></div>}
     </div>
   )

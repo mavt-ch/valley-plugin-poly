@@ -1,7 +1,12 @@
 import { decodeEntities } from '../news/model'
 
-/** One row of the Polybox table: a subject and its Polybox share link, optionally in a sidebar folder (`tree.ts`). */
-export type PolyboxLink = { name: string; url: string; folder?: string }
+/** One row of the Polybox table: a subject and its Polybox share link, optionally in a sidebar folder (`tree.ts`); `sync`: the whole share is downloaded and kept in step with Polybox (2 Dec, on request). */
+export type PolyboxLink = { name: string; url: string; folder?: string; sync?: true }
+/** A share's download: files and bytes done of all, when it last finished, how many files could not be read, or why it stopped. */
+export type SyncStatus = { state: 'idle' | 'running' | 'done' | 'error'; done: number; total: number; bytes: number; totalBytes: number; failed: number; at?: string; error?: string }
+export const SYNC_IDLE: SyncStatus = { state: 'idle', done: 0, total: 0, bytes: 0, totalBytes: 0, failed: 0 }
+/** The event the backend reports a share's download with. */
+export const SYNC_EVENT = 'polybox.sync'
 
 /** One file or folder of a share, as the backend lists it. */
 /** `created` is when the file was added to Polybox (Nextcloud's upload time); folders and older files have none. */
@@ -85,9 +90,9 @@ export function linksOf(value: unknown): PolyboxLink[] {
   if (!Array.isArray(value)) return []
   return value.flatMap(item => {
     if (!item || typeof item !== 'object') return []
-    const { name, url, folder } = item as Record<string, unknown>
+    const { name, url, folder, sync } = item as Record<string, unknown>
     if (typeof name !== 'string' || typeof url !== 'string') return []
-    const row: PolyboxLink = { name: name.trim().slice(0, MAX_NAME), url: url.trim().slice(0, MAX_URL), ...(typeof folder === 'string' && /^f-[a-z0-9]{6,32}$/.test(folder) ? { folder } : {}) }
+    const row: PolyboxLink = { name: name.trim().slice(0, MAX_NAME), url: url.trim().slice(0, MAX_URL), ...(typeof folder === 'string' && /^f-[a-z0-9]{6,32}$/.test(folder) ? { folder } : {}), ...(sync === true ? { sync: true as const } : {}) }
     return row.name || row.url ? [row] : []
   }).slice(0, MAX_LINKS)
 }

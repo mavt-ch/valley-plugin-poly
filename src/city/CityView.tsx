@@ -1,4 +1,4 @@
-import { React, api } from './runtime'
+import { React, api, skeletons } from './runtime'
 import { uiText } from './localization'
 import { CityScene, type CameraState, type Lv95Polygon, type SceneArea } from './scene'
 import { getState, loadModel, readModelFile, update, useCity } from './store'
@@ -90,7 +90,7 @@ export function CityStage({ area, focus, onPick }: CityStageProps) {
 
   return (
     <div className="z3d-stage" ref={stage}>
-      {city.status === 'loading' && <div className="z3d-message">{uiText('model.loading')}</div>}
+      {city.status === 'loading' && skeletons().map(uiText('model.loading'))}
       {city.status === 'missing' && <div className="z3d-message"><MissingModel /></div>}
       {city.status === 'error' && <div className="z3d-message"><strong>{uiText('model.errorTitle')}</strong><span className="z3d-error">{city.error}</span></div>}
       {failure && city.status === 'ready' && city.loadedTiles === 0 && <div className="z3d-message"><strong>{uiText('view.failed')}</strong><span className="z3d-error">{failure}</span></div>}

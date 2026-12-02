@@ -1,8 +1,9 @@
 import { METADATA_PANEL_SEGMENT_V1, type ValleyPluginApi } from '@valley/plugin-sdk'
-import { React } from '../city/runtime'
+import { React, skeletons } from '../city/runtime'
 import { campusText } from '../city/localization'
 import { CityProperties } from '../city/Panel'
-import { isCampusInstance, useCampus, useSelection } from './store'
+import { modeOf } from '../views'
+import { loadLevels, readSelection, useCampus, useSelection } from './store'
 import { addressOf } from './data'
 import { ROOM_COLORS } from './Page'
 
@@ -16,13 +17,15 @@ const BUILDING_ICON = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http
 function BuildingProperties() {
   const selection = useSelection()
   const campus = useCampus()
+  // The tab may stand beside another page than the campus map, which reads the floors itself.
+  React.useEffect(() => { loadLevels() }, [])
   const building = selection.building
   if (!building) return <p className="z3d-note poly-properties-note">{campusText('properties.none')}</p>
   const levels = campus.levels?.get(building.code) ?? []
   const level = levels.find(item => item.id === selection.level)
   const room = campus.room && campus.room.level.split('.')[1] === building.code ? campus.room : null
   const roomLevel = room ? levels.find(item => item.id === room.level) : undefined
-  const floors = campus.levelsStatus === 'ready' ? (levels.length ? String(levels.length) : campusText('floors.none')) : campusText('floors.reading')
+  const floors = campus.levelsStatus === 'ready' ? (levels.length ? String(levels.length) : campusText('floors.none')) : campus.levelsStatus === 'error' ? '—' : skeletons().bar(48, { className: 'inline' })
   return (
     <div className="z3d-options">
       <section>
@@ -53,27 +56,34 @@ function BuildingProperties() {
   )
 }
 
-/** The tab's body: the 3D city's facts while the campus page shows 3D, else a one-line note. */
-function CampusProperties() {
-  const selection = useSelection()
-  return selection.view === '3d' ? <CityProperties /> : <p className="z3d-note poly-properties-note">{campusText('properties.only3d')}</p>
-}
-
 /**
- * The right sidebar's Properties gets two tabs on the campus page: Building (the selected ETH building and
- * its picked room, in 2D and 3D) and 3D city (the clicked LoD2 building and the model facts).
+ * The right sidebar's Properties tabs follow the sidebar's feature (2 Dec, on request): Building (the selected ETH building
+ * and its picked room) exists only while Poly's sidebar is on the campus map, 3D city (the clicked LoD2 building and the
+ * model facts) only while that map shows 3D. On any other feature Poly contributes no tab.
  */
 export function registerCampusProperties(api: ValleyPluginApi): () => void {
-  const onCampus = (ctx: { tab?: { instanceId?: string } | null; subject?: { instanceId?: string } | null }) => isCampusInstance(ctx.tab?.instanceId ?? ctx.subject?.instanceId)
-  const offs = [
-    api.interop.extensions.provide(METADATA_PANEL_SEGMENT_V1, {
-      id: 'poly.building', label: 'Building', labelKey: 'campusMap.properties.buildingTab', icon: BUILDING_ICON, pluginSurfaces: ['main_workspace'],
-      render: ctx => onCampus(ctx) ? <BuildingProperties /> : null,
-    }),
-    api.interop.extensions.provide(METADATA_PANEL_SEGMENT_V1, {
-      id: 'poly.city3d', label: '3D city', labelKey: 'campusMap.properties.tab', icon: CUBE_ICON, pluginSurfaces: ['main_workspace'],
-      render: ctx => onCampus(ctx) ? <CampusProperties /> : null,
-    }),
+  const segments = [
+    { shown: (campus: boolean) => campus, segment: {
+      id: 'poly.building', label: 'Building', labelKey: 'campusMap.properties.buildingTab', icon: BUILDING_ICON, pluginSurfaces: ['main_workspace' as const],
+      render: () => <BuildingProperties />,
+    } },
+    { shown: (campus: boolean, in3d: boolean) => campus && in3d, segment: {
+      id: 'poly.city3d', label: '3D city', labelKey: 'campusMap.properties.tab', icon: CUBE_ICON, pluginSurfaces: ['main_workspace' as const],
+      render: () => <CityProperties />,
+    } },
   ]
-  return () => { for (const off of offs) off() }
+  const offs = new Map<string, () => void>()
+  const sync = () => {
+    const settings = api.settings.get()
+    const campus = modeOf(settings.mode) === 'campus'
+    const in3d = readSelection(settings).view === '3d'
+    for (const { shown, segment } of segments) {
+      const off = offs.get(segment.id)
+      if (shown(campus, in3d)) { if (!off) offs.set(segment.id, api.interop.extensions.provide(METADATA_PANEL_SEGMENT_V1, segment)) }
+      else if (off) { off(); offs.delete(segment.id) }
+    }
+  }
+  sync()
+  const offSettings = api.settings.subscribe(sync)
+  return () => { offSettings(); for (const off of offs.values()) off() }
 }

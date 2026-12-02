@@ -1,4 +1,4 @@
-import { React } from '../city/runtime'
+import { React, skeletons } from '../city/runtime'
 import { campusText } from '../city/localization'
 import { addressOf, buildingOf, fold, groupBuildings, searchBuildings, type Building, type CampusGroup } from './data'
 import { parseRoomQuery, type Room } from './services'
@@ -33,7 +33,7 @@ function BuildingCard({ building }: { building: Building }) {
       <div className="poly-building-meta">
         {campusText(`group.${building.campus}`)}
         {' · '}
-        {campus.levelsStatus === 'ready' ? (floors ? campusText(floors === 1 ? 'floors.one' : 'floors.other', { count: floors }) : campusText('floors.none')) : campusText('floors.reading')}
+        {campus.levelsStatus === 'ready' ? (floors ? campusText(floors === 1 ? 'floors.one' : 'floors.other', { count: floors }) : campusText('floors.none')) : campus.levelsStatus === 'error' ? '—' : skeletons().bar(48, { className: 'inline' })}
       </div>
       <a className="poly-building-link" href={building.link} target="_blank" rel="noreferrer">{svg(LINK)}<span>{campusText('building.link')}</span></a>
     </section>
@@ -106,7 +106,7 @@ export function CampusPanelBody() {
         {roomQuery && (
           <div className="poly-group" data-group="rooms">
             {head('rooms', rooms?.status === 'ready' ? rooms.rooms.length : undefined)}
-            {rooms?.status === 'loading' && !rooms.rooms.length && <div className="poly-note">{campusText('rooms.searching')}</div>}
+            {rooms?.status === 'loading' && !rooms.rooms.length && skeletons().rooms(campusText('rooms.searching'), 3)}
             {rooms?.status === 'error' && <div className="poly-note error">{campusText('rooms.failed')}</div>}
             {rooms?.status === 'ready' && !rooms.rooms.length && <div className="poly-note">{campusText('rooms.none')}</div>}
             {rooms?.rooms.map(room => (
