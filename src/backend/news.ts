@@ -1,5 +1,6 @@
 import type { PluginBackendApi } from '@valley/plugin-sdk'
 import { textFromBase64 } from '../base64'
+import { createMemo } from './memo'
 import { feedUrl, isArticleUrl, isNewsFeed, parseArticle, parseFeed, type NewsArticle, type NewsEntry } from '../news/model'
 
 /** ETH publishes a few articles a day; a feed is read again after 15 minutes, an article after 12 hours. */
@@ -16,7 +17,7 @@ const MAX_ARTICLES = 200
  */
 export function registerNews(api: PluginBackendApi): () => Promise<void> {
   const requests = new Set<string>()
-  const memo = new Map<string, { at: number; ttl: number; value: Promise<unknown> }>()
+  const { memo, remember } = createMemo(MAX_ARTICLES)
   let disposed = false
   let running = 0
   const waiting: (() => void)[] = []
@@ -38,17 +39,6 @@ export function registerNews(api: PluginBackendApi): () => Promise<void> {
       console.warn(`[poly] ethz.ch news: ${error instanceof Error ? error.message : String(error)}`)
       throw new Error('networkError')
     } finally { requests.delete(requestId); running--; waiting.shift()?.() }
-  }
-
-  /** One answer per key while it is fresh; a failed answer is forgotten at once. */
-  const remember = <T>(key: string, ttl: number, fresh: boolean, load: () => Promise<T>): Promise<T> => {
-    const hit = memo.get(key)
-    if (!fresh && hit && Date.now() - hit.at < hit.ttl) return hit.value as Promise<T>
-    const value = load()
-    memo.set(key, { at: Date.now(), ttl, value })
-    value.catch(() => { if (memo.get(key)?.value === value) memo.delete(key) })
-    if (memo.size > MAX_ARTICLES) memo.delete(memo.keys().next().value!)
-    return value
   }
 
   const input = (raw: unknown) => raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {}

@@ -1,5 +1,6 @@
 import type { PluginBackendApi } from '@valley/plugin-sdk'
 import { textFromBase64 } from '../base64'
+import { createMemo } from './memo'
 import { ELINK_BOARDS, ELINK_MAX_PAGES, ELINK_PAGE, elinkDay, isElinkDate, pageEnd, stationboardUrl, type ElinkDay } from '../elink/model'
 
 /** Today's boards carry live delays and are read again after two minutes; other days keep 30 minutes, like the menus. */
@@ -17,7 +18,7 @@ const localToday = (now = new Date()) => `${now.getFullYear()}-${String(now.getM
  */
 export function registerElink(api: PluginBackendApi): () => Promise<void> {
   const requests = new Set<string>()
-  const memo = new Map<string, { at: number; ttl: number; value: Promise<ElinkDay> }>()
+  const { memo, remember } = createMemo(30)
   let disposed = false
   let running = 0
   const waiting: (() => void)[] = []
@@ -60,13 +61,7 @@ export function registerElink(api: PluginBackendApi): () => Promise<void> {
     if (!isElinkDate(value.date)) throw new Error('invalidInput')
     const date = value.date
     const ttl = date === localToday() ? TODAY_TTL : DAY_TTL
-    const hit = memo.get(date)
-    if (value.fresh !== true && hit && Date.now() - hit.at < hit.ttl) return hit.value
-    const result = Promise.all(ELINK_BOARDS.map(stop => stopDay(stop, date))).then(pages => elinkDay(date, pages.flat()))
-    memo.set(date, { at: Date.now(), ttl, value: result })
-    result.catch(() => { if (memo.get(date)?.value === result) memo.delete(date) })
-    if (memo.size > 30) memo.delete(memo.keys().next().value!)
-    return result
+    return remember(date, ttl, value.fresh === true, () => Promise.all(ELINK_BOARDS.map(stop => stopDay(stop, date))).then(pages => elinkDay(date, pages.flat())))
   }
 
   const off = api.rpc.handle('elink.day', day)

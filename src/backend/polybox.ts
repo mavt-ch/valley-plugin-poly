@@ -2,6 +2,7 @@ import type { PluginBackendApi } from '@valley/plugin-sdk'
 import type { PluginCredentialStore, PluginFetchRequest, PluginSocketEndpoint } from '@valley/plugin-sdk/pluginNetwork'
 import { WebdavError, createWebdavClient, type WebdavEntry } from '@valley/plugin-sdk/webdav'
 import { textFromBase64 } from '../base64'
+import { createMemo } from './memo'
 import { POLYBOX_DATA, SYNC_EVENT, SYNC_IDLE, type SyncStatus, isSharePath, isShareToken, keptPath, shareDavUrl, sharePageUrl, shareTitle, type PolyboxFile } from '../polybox/model'
 
 /** A share's folders change when the teaching assistant uploads; a listing is read again after two minutes, the title after a day. */
@@ -57,7 +58,7 @@ export const downloadName = (name: string) => `polybox${/\.([A-Za-z0-9]{1,16})$/
  */
 export function registerPolybox(api: PluginBackendApi): () => Promise<void> {
   const requests = new Set<string>()
-  const memo = new Map<string, { at: number; ttl: number; value: Promise<unknown> }>()
+  const { memo, remember } = createMemo(300)
   let disposed = false
 
   /** A share's running download; `requests` are its open requests, so stopping it does not wait for them. */
@@ -104,16 +105,6 @@ export function registerPolybox(api: PluginBackendApi): () => Promise<void> {
   const dropShare = (token: string) => {
     handles.delete(token)
     for (const key of [...memo.keys()]) if (key === `title:${token}` || key.startsWith(`list:${token}:`)) memo.delete(key)
-  }
-
-  const remember = <T>(key: string, ttl: number, fresh: boolean, load: () => Promise<T>): Promise<T> => {
-    const hit = memo.get(key)
-    if (!fresh && hit && Date.now() - hit.at < hit.ttl) return hit.value as Promise<T>
-    const value = load()
-    memo.set(key, { at: Date.now(), ttl, value })
-    value.catch(() => { if (memo.get(key)?.value === value) memo.delete(key) })
-    if (memo.size > 300) memo.delete(memo.keys().next().value!)
-    return value
   }
 
   const problem = (error: unknown): Error => {

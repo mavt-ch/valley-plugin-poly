@@ -1,5 +1,6 @@
 import type { PluginBackendApi } from '@valley/plugin-sdk'
 import { textFromBase64 } from '../base64'
+import { createMemo } from './memo'
 import {
   ETH_BASE, ETH_CLIENT, UZH_ORGANISATION, ethCampus, ethHasGaps, ethMealsById, isDate, isOutletPath, parseEthFacilities, parseEthWeek,
   isDishUrl, isImageUrl, parseUzhAllergenNames, parseUzhDish, parseUzhOutlet, parseUzhOutlets, parseUzhWeek, isoWeek, addDays, uzhLocation, uzhUrl, weekday,
@@ -31,7 +32,7 @@ const monday = (value: unknown) => { if (!isDate(value) || weekday(value) !== 1)
 
 export function register(api: PluginBackendApi): () => Promise<void> {
   const requests = new Set<string>()
-  const memo = new Map<string, { at: number; ttl: number; value: Promise<unknown> }>()
+  const { memo, remember } = createMemo(600)
   let disposed = false
   let running = 0
   /** Requests of the open page and its pictures go first; the place list's reads of every outlet wait behind them. */
@@ -65,17 +66,6 @@ export function register(api: PluginBackendApi): () => Promise<void> {
     try { return JSON.parse(body) } catch { throw new Error('formatError') }
   }
   const html = (url: string, background = false) => get(url, 'text/html', background)
-
-  /** One answer per key while it is fresh; a failed answer is forgotten at once. */
-  const remember = <T>(key: string, ttl: number, fresh: boolean, load: () => Promise<T>): Promise<T> => {
-    const hit = memo.get(key)
-    if (!fresh && hit && Date.now() - hit.at < hit.ttl) return hit.value as Promise<T>
-    const value = load()
-    memo.set(key, { at: Date.now(), ttl, value })
-    value.catch(() => { if (memo.get(key)?.value === value) memo.delete(key) })
-    if (memo.size > 600) memo.delete(memo.keys().next().value!)
-    return value
-  }
 
   /** A dish or ETH News picture as a data address the sandboxed view can show; the UI has no network of its own. */
   const images = new Map<string, { at: number; value: Promise<string> }>()

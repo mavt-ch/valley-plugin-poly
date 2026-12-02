@@ -1,5 +1,6 @@
 import type { PluginBackendApi } from '@valley/plugin-sdk'
 import { bytesFromBase64, textFromBase64 } from '../base64'
+import { createMemo } from './memo'
 import { FACILITIES_URL, LEVELS_URL, LEVEL_ID, PAGE_SIZE, UNITS_URL, exceeded, parseLevels, parseOutlines, parseRooms, query, roomWhere, type Level, type Outline, type Room, type RoomQuery } from '../campus/services'
 
 /**
@@ -30,7 +31,7 @@ export function tileUrl(raw: unknown): string {
  */
 export function registerCampus(api: PluginBackendApi): () => Promise<void> {
   const requests = new Set<string>()
-  const memo = new Map<string, { at: number; value: Promise<unknown> }>()
+  const { memo, remember } = createMemo(300)
   let disposed = false
 
   const fetchBody = async (url: string, headers: Record<string, string>, maxResponseBytes: number) => {
@@ -49,16 +50,6 @@ export function registerCampus(api: PluginBackendApi): () => Promise<void> {
     } finally { requests.delete(requestId) }
   }
 
-  const remember = <T>(key: string, fresh: boolean, load: () => Promise<T>): Promise<T> => {
-    const hit = memo.get(key)
-    if (!fresh && hit && Date.now() - hit.at < LIST_TTL) return hit.value as Promise<T>
-    const value = load()
-    memo.set(key, { at: Date.now(), value })
-    value.catch(() => { if (memo.get(key)?.value === value) memo.delete(key) })
-    if (memo.size > 300) memo.delete(memo.keys().next().value!)
-    return value
-  }
-
   /** Every page of one layer query (the services answer at most 2000 features at a time). */
   const pages = async <T>(url: string, params: Record<string, string>, parse: (body: unknown) => T[]): Promise<T[]> => {
     const result: T[] = []
@@ -75,16 +66,16 @@ export function registerCampus(api: PluginBackendApi): () => Promise<void> {
 
   const options = (raw: unknown) => ({ fresh: (raw as { fresh?: unknown } | null)?.fresh === true })
 
-  const outlines = (raw: unknown) => remember('outlines', options(raw).fresh, (): Promise<Outline[]> =>
+  const outlines = (raw: unknown) => remember('outlines', LIST_TTL, options(raw).fresh, (): Promise<Outline[]> =>
     pages(FACILITIES_URL, { where: '1=1', outFields: 'NAME', geometryPrecision: '7' }, parseOutlines))
 
-  const levels = (raw: unknown) => remember('levels', options(raw).fresh, (): Promise<Level[]> =>
+  const levels = (raw: unknown) => remember('levels', LIST_TTL, options(raw).fresh, (): Promise<Level[]> =>
     pages(LEVELS_URL, { where: '1=1', outFields: 'LEVEL_ID,FACILITY_ID,NAME,NAME_SHORT,VERTICAL_ORDER,HEIGHT_RELATIVE', returnGeometry: 'false' }, parseLevels))
 
   const rooms = (raw: unknown) => {
     const level = (raw as { level?: unknown } | null)?.level
     if (typeof level !== 'string' || !LEVEL_ID.test(level)) throw new Error('invalidInput')
-    return remember(`rooms:${level}`, options(raw).fresh, (): Promise<Room[]> =>
+    return remember(`rooms:${level}`, LIST_TTL, options(raw).fresh, (): Promise<Room[]> =>
       pages(UNITS_URL, { where: `LEVEL_ID='${level}'`, outFields: 'UNIT_ID,NAME,USE_TYPE,RaumNr,RaumTyp,LEVEL_ID', geometryPrecision: '7' }, parseRooms))
   }
 
@@ -112,7 +103,7 @@ export function registerCampus(api: PluginBackendApi): () => Promise<void> {
   const searchRooms = (raw: unknown) => {
     const where = roomWhere(((raw as { query?: unknown } | null)?.query ?? {}) as RoomQuery)
     if (!where) throw new Error('invalidInput')
-    return remember(`search:${where}`, false, async (): Promise<Room[]> => {
+    return remember(`search:${where}`, LIST_TTL, false, async (): Promise<Room[]> => {
       const body = await fetchBody(query(UNITS_URL, { where, outFields: 'UNIT_ID,NAME,USE_TYPE,RaumNr,RaumTyp,LEVEL_ID', orderByFields: 'NAME', resultRecordCount: '40', geometryPrecision: '7' }), { Accept: 'application/geo+json, application/json' }, MAX_BYTES)
       try { return parseRooms(JSON.parse(textFromBase64(body))) } catch (error) { throw error instanceof Error && error.message === 'formatError' ? error : new Error('formatError') }
     })
