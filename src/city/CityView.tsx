@@ -1,6 +1,7 @@
 import { React, api, skeletons } from './runtime'
 import { uiText } from './localization'
-import { CityScene, type CameraState, type Lv95Polygon, type SceneArea } from './scene'
+import { loadEngine } from './engine'
+import type { CameraState, CityScene, Lv95Polygon, SceneArea } from './scene'
 import { getState, loadModel, readModelFile, update, useCity } from './store'
 import { MissingModel } from './MissingModel'
 
@@ -34,6 +35,8 @@ export function CityStage({ area, focus, onPick }: CityStageProps) {
   const stage = React.useRef<HTMLDivElement>(null)
   const scene = React.useRef<CityScene | null>(null)
   const [failure, setFailure] = React.useState<string | null>(null)
+  /** True once the engine is loaded and the scene stands. */
+  const [ready, setReady] = React.useState(false)
   const onPickRef = React.useRef(onPick)
   onPickRef.current = onPick
 
@@ -42,9 +45,11 @@ export function CityStage({ area, focus, onPick }: CityStageProps) {
   React.useEffect(() => {
     const container = stage.current
     if (!container) return
-    let instance: CityScene
-    try {
-      instance = new CityScene(container, {
+    let live = true
+    let instance: CityScene | null = null
+    loadEngine().then(engine => {
+      if (!live) return
+      instance = new engine.CityScene(container, {
         read: readModelFile,
         onTiles: (loadedTiles, loadingTiles) => { const now = getState(); if (now.loadedTiles !== loadedTiles || now.loadingTiles !== loadingTiles) update({ loadedTiles, loadingTiles }) },
         onSelect: (selected, at) => { update({ selected }); onPickRef.current?.(selected ? [...(at ? [at] : []), selected.center] : []) },
@@ -53,34 +58,33 @@ export function CityStage({ area, focus, onPick }: CityStageProps) {
         // The campus map's blank base map, draped over the ground (backend `campus.tile`, bytes).
         tile: (z, x, y, dark) => api.backend.call('campus.tile', { z, x, y, dark }, { encoding: 'bytes' }),
       }, savedCamera())
-    } catch (error) {
-      setFailure(error instanceof Error ? error.message : String(error))
-      return
-    }
-    scene.current = instance
-    activeScene = instance
+      scene.current = instance
+      activeScene = instance
+      setReady(true)
+    }).catch(error => { if (live) setFailure(error instanceof Error ? error.message : String(error)) })
     return () => {
+      live = false
       if (activeScene === instance) activeScene = null
       scene.current = null
-      instance.dispose()
+      instance?.dispose()
     }
   }, [])
 
-  React.useEffect(() => { scene.current?.setIndex(city.status === 'ready' ? city.index : null) }, [city.status, city.index])
-  React.useEffect(() => { scene.current?.setColorMode(city.colorMode) }, [city.colorMode])
-  React.useEffect(() => { scene.current?.setShowGround(city.showGround) }, [city.showGround])
-  React.useEffect(() => { scene.current?.setArea(area) }, [area])
+  React.useEffect(() => { scene.current?.setIndex(city.status === 'ready' ? city.index : null) }, [ready, city.status, city.index])
+  React.useEffect(() => { scene.current?.setColorMode(city.colorMode) }, [ready, city.colorMode])
+  React.useEffect(() => { scene.current?.setShowGround(city.showGround) }, [ready, city.showGround])
+  React.useEffect(() => { scene.current?.setArea(area) }, [ready, area])
   const flown = React.useRef(0)
   React.useEffect(() => {
-    if (!focus || focus === flown.current || !area || city.status !== 'ready') return
+    if (!ready || !focus || focus === flown.current || !area || city.status !== 'ready') return
     flown.current = focus
     scene.current?.flyToArea((area.focus ?? area.polygons) as Lv95Polygon[], Boolean(area.floor))
     // `area` joins once: a selection made before the outlines arrived still flies when they do.
-  }, [focus, city.status, area ? 1 : 0])
+  }, [ready, focus, city.status, area ? 1 : 0])
   React.useEffect(() => {
     const target = getState().flyTarget
     if (city.flyRequest && target) scene.current?.flyTo(target.east, target.north, target.distance)
-  }, [city.flyRequest])
+  }, [ready, city.flyRequest])
   React.useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape' && getState().selected) scene.current?.clearSelection() }
     const doc = stage.current?.ownerDocument
@@ -90,7 +94,7 @@ export function CityStage({ area, focus, onPick }: CityStageProps) {
 
   return (
     <div className="z3d-stage" ref={stage}>
-      {city.status === 'loading' && skeletons().map(uiText('model.loading'))}
+      {(city.status === 'loading' || city.status === 'ready' && !ready && !failure) && skeletons().map(uiText('model.loading'))}
       {city.status === 'missing' && <div className="z3d-message"><MissingModel /></div>}
       {city.status === 'error' && <div className="z3d-message"><strong>{uiText('model.errorTitle')}</strong><span className="z3d-error">{city.error}</span></div>}
       {failure && city.status === 'ready' && city.loadedTiles === 0 && <div className="z3d-message"><strong>{uiText('view.failed')}</strong><span className="z3d-error">{failure}</span></div>}

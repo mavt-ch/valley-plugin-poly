@@ -16,6 +16,9 @@ import es from '../locales/es.json'
 import fr from '../locales/fr.json'
 import zh from '../locales/zh-CN.json'
 
+// The engine is a packaged script; jsdom runs the scene itself.
+vi.mock('../src/city/engine', () => ({ loadEngine: () => import('../src/city/scene') }))
+
 const t = (key: string) => (en as Record<string, string>)[key] ?? key
 const settle = () => act(async () => { for (let i = 0; i < 6; i++) await new Promise(resolve => setTimeout(resolve, 0)) })
 
@@ -666,6 +669,7 @@ describe('campus map tab', () => {
     expect(container.querySelector('.poly-map-controls [data-control]')).toBeNull()
     fireEvent.click(container.querySelector('.poly-map-controls [data-view="3d"]')!)
     expect(settings.campusView).toBe('3d')
+    await act(() => import('../src/city/scene'))
     await settle()
     // In 3D only: colour by height and the ground switch, as round buttons.
     expect([...container.querySelectorAll('.poly-map-controls [data-control]')].map(button => button.getAttribute('data-control'))).toEqual(['colour', 'ground'])

@@ -3,6 +3,7 @@ import { campusText, uiText } from '../city/localization'
 import { CityStage, zoomCity } from '../city/CityView'
 import { setColorMode, setShowGround, useCity } from '../city/store'
 import { wgs84ToLv95 } from '../city/geo'
+import { loadIsland } from '../island'
 import type { Lv95Polygon, SceneArea } from '../city/scene'
 import { BUILDINGS, addressOf, buildingOf } from './data'
 import { boundsOf, floorElevations, insidePolygon, roomLabel, type Level, type Outline, type Polygon, type Room, type RoomKind } from './services'
@@ -15,31 +16,10 @@ export const ROOM_COLORS: Record<RoomKind, string> = { teaching: '#4a90d9', lab:
 const ROOM_PICKED = '#f1f0ec'
 const ROOM_KINDS: RoomKind[] = ['teaching', 'lab', 'office', 'circulation', 'toilet', 'service', 'other']
 
+/** The 2D engine (MapLibre, `mapIsland.ts`), which runs in the page's own document. */
 type Island = { createCampusMap(options: CampusMapOptions): CampusMap }
 /** The 2D map on screen, for the page's zoom buttons. */
 let activeMap: CampusMap | null = null
-const islands = new WeakMap<Document, Promise<Island>>()
-
-/** Loads the 2D engine into the page's own document once (see `mapIsland.ts`). */
-function loadIsland(document: Document): Promise<Island> {
-  const existing = islands.get(document)
-  if (existing) return existing
-  const pending = new Promise<Island>((resolve, reject) => {
-    const script = document.createElement('script')
-    script.type = 'module'
-    script.src = api.assets.url('campus-map.js')
-    script.onload = () => {
-      const island = (document.defaultView as unknown as { valleyPolyCampusMap?: Island } | null)?.valleyPolyCampusMap
-      if (island) resolve(island)
-      else { islands.delete(document); script.remove(); reject(new Error('mapUnavailable')) }
-    }
-    script.onerror = () => { islands.delete(document); script.remove(); reject(new Error('mapUnavailable')) }
-    document.head.appendChild(script)
-  })
-  islands.set(document, pending)
-  return pending
-}
-
 const toLv95 = (polygons: Polygon[]): Lv95Polygon[] => polygons.map(polygon => polygon.map(ring => ring.map(([longitude, latitude]) => wgs84ToLv95(latitude, longitude))))
 
 /** The ETH building whose outline contains an LV95 point, if any. */
@@ -66,7 +46,7 @@ function MapStage({ outlines, selected, rooms, room, focus, place }: { outlines:
     if (!container) return
     let live = true
     let instance: CampusMap | null = null
-    loadIsland(container.ownerDocument).then(island => {
+    loadIsland<Island>(container.ownerDocument, 'campus-map.js', 'valleyPolyCampusMap').then(island => {
       if (!live) return
       instance = island.createCampusMap({
         container,
