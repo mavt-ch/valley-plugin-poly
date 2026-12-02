@@ -6,17 +6,11 @@ import { articleOf, isNewsInstance, newsSourceOf } from './news/model'
 import { MENU_INSTANCE, placeOf } from './model'
 import { isPolyboxInstance, isSharePath, subjectOf } from './polybox/model'
 import { subscribeTitles, titleOfTab } from './titles'
-import { MODES, MODE_ICONS, modeTitleKey, type Mode } from './views'
+import { modeTitleKey, type Mode } from './views'
 
 /** The feature a page instance belongs to (the same choice as `Page`). */
 export const featureOf = (instanceId: string | undefined): Mode =>
   isElinkInstance(instanceId) ? 'elink' : isCampusInstance(instanceId) ? 'campus' : isNewsInstance(instanceId) ? 'news' : isPolyboxInstance(instanceId) ? 'polybox' : 'menu'
-
-/** The feature's sidebar glyph as the tab's icon. */
-const visuals = Object.fromEntries(MODES.map(mode => [mode, {
-  kind: 'icon' as const,
-  src: `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${MODE_ICONS[mode].map(d => `<path d="${d}"/>`).join('')}</svg>`)}`
-}])) as Record<Mode, { kind: 'icon'; src: string }>
 
 // A state key named `path` is a realm path to Valley's bookmarks, so a share's folder is `folder`.
 const text = { type: 'string' } as const
@@ -38,8 +32,8 @@ export interface PolyboxPages {
 const NO_STEPS = { canGoBack: false, canGoForward: false, goBack: () => {}, goForward: () => {} }
 
 /**
- * Every Poly page as a host surface (2 Dec, on request): the ⋯ menu's Copy link and Save bookmark keep what the page shows,
- * and its tab wears the feature's icon. Valley restores a page's state in the background when its tab loads again; what the
+ * Every Poly page as a host surface (2 Dec, on request): the ⋯ menu's Copy link and Save bookmark keep what the page shows.
+ * Without a `visual` every page's tab keeps the plugin's own icon, the Polybahn (`keepTabIcon`). Valley restores a page's state in the background when its tab loads again; what the
  * pages share lives in settings, so only a subject's folder is taken from it then.
  */
 export function registerPages(api: ValleyPluginApi, t: (key: string) => string, polybox: PolyboxPages): () => void {
@@ -78,7 +72,6 @@ export function registerPages(api: ValleyPluginApi, t: (key: string) => string, 
       const token = subjectOf(instanceId)
       return {
         title: titleOf(instanceId),
-        visual: visuals[featureOf(instanceId)],
         view: stateOf(instanceId),
         // Polybox steps through its folders; every other page leaves back and forward to the tab.
         navigation: (token && polybox.controllerOf(token)) || NO_STEPS
