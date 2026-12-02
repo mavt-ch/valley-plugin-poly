@@ -44,7 +44,8 @@ export function sortOf(value: unknown): FileSort {
   const raw = value && typeof value === 'object' ? value as Record<string, unknown> : {}
   return SORT_KEYS.includes(raw.key as SortKey) && (raw.dir === 'asc' || raw.dir === 'desc') ? { key: raw.key as SortKey, dir: raw.dir } : DEFAULT_SORT
 }
-const byName = (a: PolyboxFile, b: PolyboxFile) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
+let names: Intl.Collator | undefined
+const byName = (a: PolyboxFile, b: PolyboxFile) => (names ??= new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })).compare(a.name, b.name)
 const time = (iso: string | undefined) => { const value = iso ? Date.parse(iso) : NaN; return Number.isFinite(value) ? value : null }
 /**
  * Folders first, then files, each by the chosen column (28 Nov, on request: "add desc asc sort"); names sort as people

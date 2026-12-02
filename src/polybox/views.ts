@@ -11,6 +11,7 @@
  */
 import type { MainWorkspaceNavigation, ValleyPluginApi } from '@valley/plugin-sdk'
 import { createInfo } from '../info'
+import { CLOSE, OPEN, PEN, REFRESH, TAB, createKit, dateFormat, errorText, fill, numberFormat, type Shapes } from '../kit'
 import type { PolyboxPages } from '../pages'
 import { titleTab } from '../titles'
 import { createSkeletons } from '../skeleton'
@@ -20,15 +21,9 @@ import {
 } from './model'
 import { canNest, folderOfLink, foldersOf, isFolderId, moveFolder, moveLink, newFolderId, removeFolder, treeRows, MAX_FOLDER_NAME, type Drop, type PolyboxFolder, type TreeRow } from './tree'
 
-type Shapes = string[]
 /** Two clouds, the larger one in front (27 Nov, drawn from the user's picture of clouds on a blue sky). */
 export const POLYBOX_ICON: Shapes = ['M10.99 7.13A4.4 4.4 0 0 1 19.6 8.41A2.4 2.4 0 0 1 19.4 13.2', 'M5.4 19.5A2.8 2.8 0 0 1 5.11 13.91A5.2 5.2 0 0 1 15.49 14.05A2.8 2.8 0 1 1 16.4 19.5z']
-const OPEN: Shapes = ['M14 4h6v6', 'M20 4l-9 9', 'M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5']
-const TAB: Shapes = ['M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z', 'M4 9h16', 'M10 4v5']
-const REFRESH: Shapes = ['M20 11a8 8 0 0 0-14.9-3.9L4 8.5', 'M4 4v4.5h4.5', 'M4 13a8 8 0 0 0 14.9 3.9l1.1-1.4', 'M20 20v-4.5h-4.5']
 const LINK: Shapes = ['M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1', 'M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1']
-const CLOSE: Shapes = ['M6 6l12 12', 'M18 6L6 18']
-const PEN: Shapes = ['M4 20h4L19 9a2.1 2.1 0 0 0-4-4L4 16z', 'M13.5 6.5l4 4']
 const TRASH: Shapes = ['M4 7h16', 'M10 11v6', 'M14 11v6', 'M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12', 'M9 7V4h6v3']
 const COPY: Shapes = ['M9 9a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1z', 'M15 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h4']
 const DOWNLOAD: Shapes = ['M12 4v11', 'M7 10.5l5 5 5-5', 'M5 20h14']
@@ -42,7 +37,7 @@ const ARROW_UP: Shapes = ['M12 19V5', 'M6 11l6-6 6 6']
 const ARROW_DOWN: Shapes = ['M12 5v14', 'M6 13l6 6 6-6']
 const FOLDER: Shapes = ['M3.5 7a1.5 1.5 0 0 1 1.5-1.5h4l2 2h8a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z']
 const FOLDER_OPEN: Shapes = ['M3.5 17V7a1.5 1.5 0 0 1 1.5-1.5h4l2 2h7a1.5 1.5 0 0 1 1.5 1.5v1.5', 'M3.5 17.5l2.3-6.4a1.5 1.5 0 0 1 1.4-1h12.6a.9.9 0 0 1 .85 1.2l-2.1 6.2a1.5 1.5 0 0 1-1.4 1H5a1.5 1.5 0 0 1-1.5-1z']
-const FOLDER_PLUS: Shapes = [...['M3.5 7a1.5 1.5 0 0 1 1.5-1.5h4l2 2h8a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z'], 'M12 10.5v5', 'M9.5 13h5']
+const FOLDER_PLUS: Shapes = [...FOLDER, 'M12 10.5v5', 'M9.5 13h5']
 const FILE: Shapes = ['M14 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8z', 'M14 3.5V8h4.5']
 const PDF: Shapes = [...FILE, 'M8.5 13h7', 'M8.5 16.5h5']
 const GRID: Shapes = ['M4 5a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z', 'M13 5a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1z', 'M4 14a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z', 'M13 14a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1z']
@@ -181,11 +176,9 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
   const h = React.createElement
   type Node = ReturnType<typeof h>
   const skeleton = createSkeletons(React)
-  const Icon = ({ shapes }: { shapes: Shapes }): Node => h('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.75, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
-    ...shapes.map(d => h('path', { key: d, d })))
+  const { Icon, useSettings, useActiveInstance } = createKit(api)
   const FaIcon = ({ glyph }: { glyph: Glyph }): Node => h('svg', { viewBox: glyph.viewBox, fill: 'currentColor', 'aria-hidden': true }, h('path', { d: glyph.d }))
-  const fill = (template: string, values: Record<string, string | number>) => Object.entries(values).reduce((text, [name, value]) => text.replace(`{${name}}`, String(value)), template)
-  const problem = (error: unknown) => { const key = `polybox.error.${error instanceof Error ? error.message : ''}`; return t(key) === key ? t('polybox.error.serviceError') : t(key) }
+  const problem = errorText(t, 'polybox.error')
 
   const readLinks = () => linksOf(api.settings.get().polyboxLinks)
   const save = (links: PolyboxLink[]) => void api.settings.set('polyboxLinks', linksOf(links))
@@ -266,18 +259,18 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
     const date = iso ? new Date(iso) : null
     if (!date || !Number.isFinite(date.getTime())) return ''
     const today = date.toDateString() === new Date().toDateString()
-    return new Intl.DateTimeFormat(api.ui.language() || 'en', { ...(today ? {} : { day: 'numeric', month: 'short' }), hour: '2-digit', minute: '2-digit' }).format(date)
+    return dateFormat(api.ui.language() || 'en', { ...(today ? {} : { day: 'numeric', month: 'short' }), hour: '2-digit', minute: '2-digit' }).format(date)
   }
   const progressText = (status: SyncStatus) => {
     const locale = api.ui.language() || 'en'
     return fill(t('polybox.sync.progress'), { done: status.done, total: status.total, bytes: formatSize(status.bytes, locale), size: formatSize(status.totalBytes, locale) })
   }
-  const errorText = (code: string | undefined) => problem(new Error(code ?? ''))
+  const syncProblem = (code: string | undefined) => problem(new Error(code ?? ''))
   /** A downloaded subject's state in words: how far its download is, when it was last in step, or why it is not. */
   const syncText = (status: SyncStatus): string => {
     if (isDownloading(status)) return progressText(status)
     if (status.state === 'running') return t('polybox.sync.checking')
-    if (status.state === 'error') return fill(t('polybox.sync.failed'), { reason: errorText(status.error) })
+    if (status.state === 'error') return fill(t('polybox.sync.failed'), { reason: syncProblem(status.error) })
     return status.at ? fill(t('polybox.sync.done'), { time: formatTime(status.at) }) : t('polybox.sync.on')
   }
   const syncItems = (token: string) => isSynced(token)
@@ -326,23 +319,13 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
     return refused
   }
 
+  /** The subjects; the surface also follows the folders, the sort order and the view. */
   function useLinks(): PolyboxLink[] {
-    const [, setTick] = React.useState(0)
-    React.useEffect(() => {
-      const bump = () => setTick(value => value + 1)
-      const offs = [api.ui.onLanguageChanged(bump), api.settings.subscribe(bump)]
-      nameMissing()
-      prune()
-      return () => { for (const off of offs) off() }
-    }, [])
-    return readLinks()
-  }
-
-  function useActiveInstance(): string | undefined {
-    const read = () => { const tab = api.getState().activePluginTab; return tab?.pluginId === api.pluginId ? tab.instanceId : undefined }
-    const [instance, setInstance] = React.useState(read)
-    React.useEffect(() => api.subscribe(() => setInstance(read())), [])
-    return instance
+    React.useEffect(() => { nameMissing(); prune() }, [])
+    return useSettings(() => {
+      const settings = api.settings.get()
+      return { links: readLinks(), shown: [settings.polyboxFolders, settings.polyboxCollapsed, settings.polyboxSort, settings.polyboxView] }
+    }).links
   }
 
   /** The paste field: Enter or a paste adds every share link in the text. */
@@ -591,7 +574,7 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
       editing ? h(RenameField, { value: link.name || '', placeholder: subjectName(link), onDone: name => { setRenaming(null); if (name !== null) renameLink(link.url, name) } })
         : h('span', { className: `pbx-row-name${link.name ? '' : ' pending'}` }, subjectName(link)),
       editing || !status ? null
-        : isDownloading(status) ? h('span', { className: 'pbx-row-sync' }, new Intl.NumberFormat(api.ui.language() || 'en', { style: 'percent' }).format(shareOf(status)))
+        : isDownloading(status) ? h('span', { className: 'pbx-row-sync' }, numberFormat(api.ui.language() || 'en', { style: 'percent' }).format(shareOf(status)))
         : status.at ? h('span', { className: 'pbx-row-sync downloaded', role: 'img', 'aria-label': t('polybox.sync.on') }, h(Icon, { shapes: DOWNLOADED }))
         : status.state === 'error' ? h('span', { className: 'pbx-row-sync error' }, h(Icon, { shapes: DOWNLOAD })) : null)
     }
@@ -607,7 +590,6 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
 
   /** Listings read once stay in memory, so going back up a folder shows it at once; Refresh reads past them. */
   const listings = new Map<string, PolyboxFile[]>()
-  /** The folder each subject's page shows, kept while the plugin runs so a tab comes back where it was. */
   /** Each subject's folder history while the plugin runs (28 Nov, on request: "can't go back"): the host's back and forward step through it. */
   const folders = new Map<string, { stack: string[]; index: number }>()
 
@@ -656,9 +638,9 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
     const units = ['B', 'KB', 'MB', 'GB']
     let value = bytes, unit = 0
     while (value >= 1000 && unit < units.length - 1) { value /= 1000; unit++ }
-    return `${new Intl.NumberFormat(locale, { maximumFractionDigits: unit && value < 10 ? 1 : 0 }).format(value)} ${units[unit]}`
+    return `${numberFormat(locale, { maximumFractionDigits: unit && value < 10 ? 1 : 0 }).format(value)} ${units[unit]}`
   }
-  const formatDate = (iso: string | undefined, locale: string) => iso ? new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(iso)) : ''
+  const formatDate = (iso: string | undefined, locale: string) => iso ? dateFormat(locale, { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(iso)) : ''
   const isPdf = (file: PolyboxFile) => file.type === 'application/pdf' || /\.pdf$/i.test(file.name)
   const isImage = (file: PolyboxFile) => Boolean(file.type?.startsWith('image/'))
   const fileIcon = (file: PolyboxFile) => file.isFolder ? FOLDER : isPdf(file) ? PDF : isImage(file) ? IMAGE : FILE
@@ -700,12 +682,13 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
     const title = link ? subjectName(link) : token
     const [trail, setTrail] = React.useState(() => folders.get(token) ?? { stack: [''], index: 0 })
     const path = trail.stack[trail.index] ?? ''
-    /** Hands Valley the controller for a trail; called at once on a folder change too, so Back works before the page re-renders or loads. */
     /**
+     * Hands Valley the controller for a trail; called at once on a folder change too, so Back works before the page re-renders or loads.
      * The page takes every back and forward click (28 Nov: Valley's copy of this controller lags a folder click by about
      * 100 ms, and a click in that gap went to the tab's history): it steps through the latest folder trail and hands the
      * click to the tab's own history only at the trail's ends.
      */
+    const published = React.useRef<{ trail: object; navigation: unknown; canGoBack: boolean; canGoForward: boolean } | null>(null)
     const publish = (current: { stack: string[]; index: number }) => {
       const state = api.getState()
       const controller = {
@@ -714,6 +697,9 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
         goBack: () => { const now = folders.get(token) ?? current; if (now.index > 0) keep({ ...now, index: now.index - 1 }); else api.workspace.goBack() },
         goForward: () => { const now = folders.get(token) ?? current; if (now.index < now.stack.length - 1) keep({ ...now, index: now.index + 1 }); else api.workspace.goForward() }
       }
+      const last = published.current
+      if (last?.trail === current && last.navigation === navigation && last.canGoBack === controller.canGoBack && last.canGoForward === controller.canGoForward) return
+      published.current = { trail: current, navigation, canGoBack: controller.canGoBack, canGoForward: controller.canGoForward }
       navigation?.setController(controller)
       const previous = controllers.get(token)
       controllers.set(token, controller)
@@ -737,7 +723,7 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
     const parts = path ? path.split('/') : []
     const crumbs = [{ label: '/', path: '' }, ...parts.map((part, index) => ({ label: part, path: parts.slice(0, index + 1).join('/') }))]
     const sort = sortOf(api.settings.get().polyboxSort)
-    const files = listing.files ? sortFiles(listing.files, sort) : null
+    const files = React.useMemo(() => listing.files ? sortFiles(listing.files, sort) : null, [listing.files, sort.key, sort.dir])
     /** A click on a column title sorts by it; a second click on the same title reverses the order. */
     const sortBy = (key: SortKey) => void api.settings.set('polyboxSort', { key, dir: sort.key === key && sort.dir === 'asc' ? 'desc' : 'asc' })
     const [opening, setOpening] = React.useState('')
@@ -800,20 +786,23 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
       onAuxClick: (event: MouseEvent) => { if (event.button === 1 && !file.isFolder) { event.preventDefault(); void act(file, 'tab') } },
       onContextMenu: (event: MouseEvent) => void menu(event, file)
     })
+    /** The entries; a download's progress redraws the page around them, not them. */
+    const rows = React.useMemo(() => !files ? null : h(React.Fragment, null, files.map(file => view === 'grid'
+      ? h('button', fileProps(file, 'pbx-tile'),
+        h('span', { className: 'pbx-tile-icon' }, h(FaIcon, { glyph: fileGlyph(file) })),
+        h('span', { className: 'pbx-tile-name' }, file.name),
+        h('span', { className: 'pbx-tile-meta' }, file.isFolder ? formatDate(file.modified, locale) : formatSize(file.size, locale)))
+      : h('button', fileProps(file, 'pbx-file'),
+        h('span', { className: 'pbx-file-icon' }, h(Icon, { shapes: fileIcon(file) })),
+        h('span', { className: 'pbx-file-name' }, file.name),
+        h('span', { className: 'pbx-file-date created' }, formatDate(file.created, locale)),
+        h('span', { className: 'pbx-file-date modified' }, formatDate(file.modified, locale)),
+        h('span', { className: 'pbx-file-size' }, file.isFolder ? '' : formatSize(file.size, locale))))), [files, view, locale, opening, trail, navigation])
     const body = locked && !files ? h(PasswordForm, { token, stale: listing.code === 'polyboxWrongPassword', onUnlocked: unlocked })
       : listing.error && !files ? h('div', { className: 'poly-note error', role: 'alert' }, listing.error)
       : !files ? (listing.loading ? (view === 'grid' ? skeleton.tiles(t('polybox.loading'), 12) : skeleton.files(t('polybox.loading'), 10)) : h('div', { className: 'poly-note' }, t('polybox.folderEmpty')))
       : !files.length ? h('div', { className: 'poly-note' }, t('polybox.folderEmpty'))
-      : view === 'grid' ? h(React.Fragment, null, files.map(file => h('button', fileProps(file, 'pbx-tile'),
-        h('span', { className: 'pbx-tile-icon' }, h(FaIcon, { glyph: fileGlyph(file) })),
-        h('span', { className: 'pbx-tile-name' }, file.name),
-        h('span', { className: 'pbx-tile-meta' }, file.isFolder ? formatDate(file.modified, locale) : formatSize(file.size, locale)))))
-      : h(React.Fragment, null, files.map(file => h('button', fileProps(file, 'pbx-file'),
-      h('span', { className: 'pbx-file-icon' }, h(Icon, { shapes: fileIcon(file) })),
-      h('span', { className: 'pbx-file-name' }, file.name),
-      h('span', { className: 'pbx-file-date created' }, formatDate(file.created, locale)),
-      h('span', { className: 'pbx-file-date modified' }, formatDate(file.modified, locale)),
-      h('span', { className: 'pbx-file-size' }, file.isFolder ? '' : formatSize(file.size, locale)))))
+      : rows
     const shareLink = sharePageUrl(token)
     const [copied, setCopied] = React.useState(false)
     React.useEffect(() => { if (!copied) return; const timer = setTimeout(() => setCopied(false), 1500); return () => clearTimeout(timer) }, [copied])
@@ -827,7 +816,7 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
     }
     /** What keeps a downloaded subject from being complete; the connection's own error is already said by the listing. */
     const syncNote = !synced || status.state === 'running' ? ''
-      : status.state === 'error' ? (status.error === listing.code ? '' : fill(t('polybox.sync.failed'), { reason: errorText(status.error) }))
+      : status.state === 'error' ? (status.error === listing.code ? '' : fill(t('polybox.sync.failed'), { reason: syncProblem(status.error) }))
       : status.failed ? fill(t('polybox.sync.missing'), { count: status.failed }) : ''
     const viewLabel = t(view === 'grid' ? 'polybox.view.list' : 'polybox.view.grid')
     return h('div', { className: 'poly-page' },

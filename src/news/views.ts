@@ -7,17 +7,17 @@
  */
 import type { ValleyPluginApi } from '@valley/plugin-sdk'
 import { createInfo } from '../info'
+import { CLOSE, OPEN, PEN, REFRESH, RIGHT, SEARCH, TAB, collator, createKit, dateFormat, errorText, fill, type Shapes } from '../kit'
 import { titleTab } from '../titles'
 import { paletteCssContrast, paletteCssValue } from '@valley/plugin-sdk/palette'
 import { NEWS_FEEDS, NEWS_INSTANCE, articleInstance, articleOf, isArticleUrl, isSaved, newsSourceOf, savedArticle, savedEntry, savedOf, withSaved, withoutSaved, type Block, type Inline, type NewsArticle, type NewsEntry, type NewsFeed, type NewsSource, type Picture, type SavedArticle } from './model'
 
-type Shapes = string[]
 /** The News tab: a folded newspaper, its columns of text and the back page's edge. */
 export const NEWS_ICON: Shapes = ['M4 5.5A1.5 1.5 0 0 1 5.5 4h9A1.5 1.5 0 0 1 16 5.5V18a2 2 0 0 0 2 2H6a2 2 0 0 1-2-2z', 'M16 9h2.5A1.5 1.5 0 0 1 20 10.5V18a2 2 0 0 1-4 0', 'M7 8h6', 'M7 11.5h6', 'M7 15h3.5']
 /** One glyph per feed: the newspaper (every article), a pen (Zukunftsblog), a globe (Globe), a megaphone (media releases). */
 const FEED_ICONS: Record<NewsFeed, Shapes> = {
   news: NEWS_ICON,
-  zukunftsblog: ['M4 20h4L19 9a2.1 2.1 0 0 0-4-4L4 16z', 'M13.5 6.5l4 4', 'M14 20h6'],
+  zukunftsblog: [...PEN, 'M14 20h6'],
   globe: ['M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0', 'M3.6 9h16.8', 'M3.6 15h16.8', 'M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9', 'M12 3c-2.5 2.5-3.8 5.5-3.8 9s1.3 6.5 3.8 9'],
   media: ['M4 10v4a1 1 0 0 0 1 1h2.5L13 19V5L7.5 9H5a1 1 0 0 0-1 1z', 'M16.5 9a4 4 0 0 1 0 6', 'M19 6.5a7.5 7.5 0 0 1 0 11', 'M7.5 15l1 4.5']
 }
@@ -25,13 +25,7 @@ const FEED_COLORS: Record<NewsFeed, string> = { news: 'palette:primary-blue', zu
 /** The Saved folder's glyph: a bookmark, outlined while an article is not saved and filled once it is. */
 const BOOKMARK_ICON: Shapes = ['M7 3.5h10A1.5 1.5 0 0 1 18.5 5v15.5L12 16.3l-6.5 4.2V5A1.5 1.5 0 0 1 7 3.5z']
 const SAVED_COLOR = 'palette:violet'
-const SEARCH: Shapes = ['M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13', 'M20 20l-4.8-4.8']
-const CLOSE: Shapes = ['M6 6l12 12', 'M18 6L6 18']
-const REFRESH: Shapes = ['M20 11a8 8 0 0 0-14.9-3.9L4 8.5', 'M4 4v4.5h4.5', 'M4 13a8 8 0 0 0 14.9 3.9l1.1-1.4', 'M20 20v-4.5h-4.5']
-const OPEN: Shapes = ['M14 4h6v6', 'M20 4l-9 9', 'M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5']
-const TAB: Shapes = ['M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z', 'M4 9h16', 'M10 4v5']
 const PLAY: Shapes = ['M9 7.5v9l7.5-4.5z']
-const CHEVRON: Shapes = ['M9 6l6 6-6 6']
 /** The tag filter beside the search: a price-tag label with its hole. */
 const TAG_ICON: Shapes = ['M3.5 4.5v6.3a1 1 0 0 0 .3.7l8.7 8.7a1.5 1.5 0 0 0 2.1 0l5.3-5.3a1.5 1.5 0 0 0 0-2.1L11.2 4.1a1 1 0 0 0-.7-.3H4.3a.8.8 0 0 0-.8.7z', 'M8 8.5h.01']
 /** Articles of the last seven days count as new; each tag's tooltip says how many its feed has. */
@@ -173,7 +167,7 @@ export const NEWS_CSS = `
 
 const localeDate = (iso: string, locale: string, options: Intl.DateTimeFormatOptions) => {
   const time = Date.parse(iso)
-  return Number.isNaN(time) ? '' : new Intl.DateTimeFormat(locale, { timeZone: 'Europe/Zurich', ...options }).format(new Date(time))
+  return Number.isNaN(time) ? '' : dateFormat(locale, { timeZone: 'Europe/Zurich', ...options }).format(new Date(time))
 }
 export const isRecent = (iso: string, now = Date.now()) => { const time = Date.parse(iso); return !Number.isNaN(time) && now - time < RECENT && time <= now + 86_400_000 }
 /** Entries matching every word of the query in their title, summary, author or topics. */
@@ -189,7 +183,8 @@ export const withTags = (entries: NewsEntry[], tags: readonly string[]) => tags.
 export function tagCounts(entries: NewsEntry[], locale = 'en'): { tag: string; count: number }[] {
   const counts = new Map<string, number>()
   for (const entry of entries) for (const tag of entry.topics) counts.set(tag, (counts.get(tag) ?? 0) + 1)
-  return [...counts].map(([tag, count]) => ({ tag, count })).sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag, locale))
+  const byName = collator(locale)
+  return [...counts].map(([tag, count]) => ({ tag, count })).sort((a, b) => b.count - a.count || byName.compare(a.tag, b.tag))
 }
 /** The saved tag filter: strings only, each once. */
 export const newsTagsOf = (value: unknown): string[] => Array.isArray(value) ? [...new Set(value.filter((item): item is string => typeof item === 'string' && item.length > 0))] : []
@@ -200,18 +195,16 @@ export function createNewsViews(api: ValleyPluginApi, t: (key: string) => string
   type Node = ReturnType<typeof h>
   type State<T> = { data: T | null; error: string; loading: boolean }
 
-  const Icon = ({ shapes, filled }: { shapes: Shapes; filled?: boolean }): Node => h('svg', { viewBox: '0 0 24 24', fill: filled ? 'currentColor' : 'none', stroke: 'currentColor', strokeWidth: 1.75, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
-    ...shapes.map(d => h('path', { key: d, d })))
-  const fill = (template: string, values: Record<string, string | number>) => Object.entries(values).reduce((text, [name, value]) => text.replace(`{${name}}`, String(value)), template)
-  const problem = (error: unknown) => { const key = `news.error.${error instanceof Error ? error.message : ''}`; return t(key) === key ? t('news.error.serviceError') : t(key) }
+  const { Icon, useSettings, useRefresh, useVisible, useActiveInstance } = createKit(api)
+  const problem = errorText(t, 'news.error')
   const language = (): 'de' | 'en' => (api.ui.language() || 'en').toLowerCase().startsWith('de') ? 'de' : 'en'
   const locale = () => api.ui.language() || 'en'
   const feedTitle = (feed: NewsFeed) => t(`news.feed.${feed}`)
+  const day = (value: number) => localeDate(new Date(value).toISOString(), 'en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' })
   /** "Today", "Yesterday", else the day ("24 Nov" this year, "24 Nov 2025" before). */
   function shortDate(iso: string) {
     const time = Date.parse(iso)
     if (Number.isNaN(time)) return ''
-    const day = (value: number) => localeDate(new Date(value).toISOString(), 'en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' })
     const now = Date.now()
     if (day(time) === day(now)) return t('day.today')
     if (day(time) === day(now - 86_400_000)) return t('news.yesterday')
@@ -220,16 +213,10 @@ export function createNewsViews(api: ValleyPluginApi, t: (key: string) => string
   }
   const longDate = (iso: string) => localeDate(iso, locale(), { day: 'numeric', month: 'long', year: 'numeric' })
 
-  function usePreferences() {
-    const [, setTick] = React.useState(0)
-    React.useEffect(() => {
-      const bump = () => setTick(value => value + 1)
-      const offs = [api.ui.onLanguageChanged(bump), api.settings.subscribe(bump)]
-      return () => { for (const off of offs) off() }
-    }, [])
+  const usePreferences = () => useSettings(() => {
     const settings = api.settings.get()
     return { source: newsSourceOf(settings.newsFeed), tags: newsTagsOf(settings.newsTags), saved: savedOf(settings.newsSaved), language: language() }
-  }
+  })
   /** Adds or removes one tag of the sidebar's filter (hidden `newsTags` setting, shared by every surface). */
   const toggleTag = (tag: string) => {
     const tags = newsTagsOf(api.settings.get().newsTags)
@@ -313,13 +300,6 @@ export function createNewsViews(api: ValleyPluginApi, t: (key: string) => string
     return late
   }
 
-  function useRefresh() {
-    const [revision, setRevision] = React.useState(0)
-    const [refreshing, setRefreshing] = React.useState(false)
-    const refresh = () => { setRefreshing(true); setRevision(value => value + 1); setTimeout(() => setRefreshing(false), 600) }
-    return { revision, refreshing, refresh }
-  }
-
   /** The chosen source's entries: a feed read from ethz.ch, or the Saved folder straight from settings. */
   function useSource(source: NewsSource, saved: SavedArticle[], lang: 'de' | 'en', revision: number): State<NewsEntry[]> {
     const feed = source === 'saved' ? null : source
@@ -345,28 +325,7 @@ export function createNewsViews(api: ValleyPluginApi, t: (key: string) => string
     return feeds.key === key ? feeds.byFeed : {}
   }
 
-  /** True once the element has come near the visible part of its own window. */
-  function useVisible(ref: { current: HTMLElement | null }): boolean {
-    const [visible, setVisible] = React.useState(false)
-    React.useEffect(() => {
-      const element = ref.current
-      const View = element?.ownerDocument.defaultView?.IntersectionObserver
-      if (!element || visible) return
-      if (!View) { setVisible(true); return }
-      const observer = new View(entries => { if (entries.at(-1)?.isIntersecting) { setVisible(true); observer.disconnect() } }, { rootMargin: '300px' })
-      observer.observe(element)
-      return () => observer.disconnect()
-    }, [visible])
-    return visible
-  }
   const usePicture = (src: string | null) => useAnswer<string>(src, 0, () => loadPicture(src!), pictureCache)
-
-  function useActiveInstance(): string | undefined {
-    const read = () => { const tab = api.getState().activePluginTab; return tab?.pluginId === api.pluginId ? tab.instanceId : undefined }
-    const [instance, setInstance] = React.useState(read)
-    React.useEffect(() => api.subscribe(() => setInstance(read())), [])
-    return instance
-  }
 
   const openNews = (newTab = false) => api.workspace.openMainTab({ instanceId: NEWS_INSTANCE, title: t('news.title'), newTab })
   const openArticle = (url: string, title: string, newTab = false) => api.workspace.openMainTab({ instanceId: articleInstance(url), title, newTab })
@@ -627,7 +586,7 @@ export function createNewsViews(api: ValleyPluginApi, t: (key: string) => string
         case 'box': return h('aside', { key: index, className: 'news-box' }, h(Blocks, { blocks: block.blocks }))
         case 'links': return h('div', { key: index, className: 'news-links' },
           block.title ? h('div', { className: 'news-links-title' }, block.title) : null,
-          block.items.map((item, at) => h('button', { key: at, type: 'button', className: 'news-link', title: item.href, onClick: (event: MouseEvent) => follow(item.href, item.text, api.ui.hasModKey(event)) }, h(Icon, { shapes: CHEVRON }), h('span', null, item.text))))
+          block.items.map((item, at) => h('button', { key: at, type: 'button', className: 'news-link', title: item.href, onClick: (event: MouseEvent) => follow(item.href, item.text, api.ui.hasModKey(event)) }, h(Icon, { shapes: RIGHT }), h('span', null, item.text))))
       }
     }))
   }

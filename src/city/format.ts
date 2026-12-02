@@ -1,7 +1,8 @@
+import { dateFormat, numberFormat } from '../kit'
 import { api } from './runtime'
 
 export function formatNumber(value: number, digits = 0): string {
-  return new Intl.NumberFormat(api.ui.language(), { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(value)
+  return numberFormat(api.ui.language(), { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(value)
 }
 
 export function formatMetres(value: number, digits = 1): string {
@@ -10,5 +11,5 @@ export function formatMetres(value: number, digits = 1): string {
 
 export function formatDate(iso: string): string {
   const date = new Date(`${iso}T12:00:00Z`)
-  return Number.isNaN(date.getTime()) ? iso : new Intl.DateTimeFormat(api.ui.language(), { dateStyle: 'long' }).format(date)
+  return Number.isNaN(date.getTime()) ? iso : dateFormat(api.ui.language(), { dateStyle: 'long' }).format(date)
 }

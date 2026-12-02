@@ -6,6 +6,7 @@
  */
 import type { ValleyPluginApi } from '@valley/plugin-sdk'
 import { createInfo } from '../info'
+import { LEFT, REFRESH, RIGHT, createKit, dateFormat, errorText, fill } from '../kit'
 import { titleTab } from '../titles'
 import { createSkeletons } from '../skeleton'
 import { ELINK_INSTANCE, isElinkDate, isWeekend, minutesUntil, routeOf, upcoming, type Departure, type ElinkDay, type ElinkDirection } from './model'
@@ -47,9 +48,6 @@ export const ELINK_CSS = `
 
 /** How many coming departures each direction lists in the sidebar. */
 const SHOWN = 5
-const LEFT = ['M15 6l-6 6 6 6']
-const RIGHT = ['M9 6l6 6-6 6']
-const REFRESH = ['M20 11a8 8 0 0 0-14.9-3.9L4 8.5', 'M4 4v4.5h4.5', 'M4 13a8 8 0 0 0 14.9 3.9l1.1-1.4', 'M20 20v-4.5h-4.5']
 
 const localDate = (now = new Date()) => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
 const shiftDate = (date: string, days: number) => { const next = new Date(`${date}T00:00:00Z`); next.setUTCDate(next.getUTCDate() + days); return next.toISOString().slice(0, 10) }
@@ -64,13 +62,11 @@ export function createElinkViews(api: ValleyPluginApi, t: (key: string) => strin
   type Node = ReturnType<typeof h>
 
   const skeleton = createSkeletons(React)
-  const Icon = ({ shapes }: { shapes: string[] }): Node => h('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.75, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
-    ...shapes.map(d => h('path', { key: d, d })))
-  const fill = (template: string, values: Record<string, string | number>) => Object.entries(values).reduce((text, [name, value]) => text.replace(`{${name}}`, String(value)), template)
-  const problem = (error: unknown) => { const key = `elink.error.${error instanceof Error ? error.message : ''}`; return t(key) === key ? t('elink.error.serviceError') : t(key) }
+  const { Icon, useSettings, useRefresh } = createKit(api)
+  const problem = errorText(t, 'elink.error')
   const runsLabel = (count: number) => count === 1 ? t('elink.runs.one') : fill(t('elink.runs.other'), { count })
   const locale = () => api.ui.language() || 'en'
-  const formatDay = (date: string, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale(), { ...options, timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`))
+  const formatDay = (date: string, options: Intl.DateTimeFormatOptions) => dateFormat(locale(), { ...options, timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`))
   const dayTitle = (date: string) => formatDay(date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 
   const openElink = (newTab = false) => api.workspace.openMainTab({ instanceId: ELINK_INSTANCE, title: t('elink.title'), newTab })
@@ -79,14 +75,9 @@ export function createElinkViews(api: ValleyPluginApi, t: (key: string) => strin
   /** The shared day and the language, re-read when either changes; `now` ticks every 20 seconds for the minutes. */
   function useDay() {
     const [, setTick] = React.useState(0)
-    React.useEffect(() => {
-      const bump = () => setTick(value => value + 1)
-      const offs = [api.ui.onLanguageChanged(bump), api.settings.subscribe(bump)]
-      const timer = setInterval(bump, 20_000)
-      return () => { for (const off of offs) off(); clearInterval(timer) }
-    }, [])
-    const now = new Date()
-    return { date: elinkDateOf(api.settings.get().elinkDate, now), now }
+    React.useEffect(() => { const timer = setInterval(() => setTick(value => value + 1), 20_000); return () => clearInterval(timer) }, [])
+    const date = useSettings(() => elinkDateOf(api.settings.get().elinkDate))
+    return { date, now: new Date() }
   }
 
   /** The day's runs from the backend; `revision` > 0 reads past the cache. */
@@ -101,13 +92,6 @@ export function createElinkViews(api: ValleyPluginApi, t: (key: string) => strin
       return () => { live = false }
     }, [date, revision])
     return state
-  }
-
-  function useRefresh() {
-    const [revision, setRevision] = React.useState(0)
-    const [refreshing, setRefreshing] = React.useState(false)
-    const refresh = () => { setRefreshing(true); setRevision(value => value + 1); setTimeout(() => setRefreshing(false), 600) }
-    return { revision, refreshing, refresh }
   }
 
   /** The directions with runs that day; the HB runs appear only on days that have them. */

@@ -24,6 +24,7 @@ import { NEWS_ICON, createNewsViews } from './news/views'
 import { isNewsInstance } from './news/model'
 import { POLYBOX_ICON, createPolyboxViews } from './polybox/views'
 import { createInfo, type InfoProps } from './info'
+import { LEFT, OPEN, REFRESH, RIGHT, TAB, collator, createKit, dateFormat, errorText, fill, type Shapes } from './kit'
 import { titleTab } from './titles'
 import { createSkeletons } from './skeleton'
 import { isPolyboxInstance } from './polybox/model'
@@ -157,12 +158,6 @@ export const VIEWS_CSS = `
 .poly-page .poly-credit { padding: 28px 2px 0; }
 `
 
-type Shapes = string[]
-const LEFT: Shapes = ['M15 6l-6 6 6 6']
-const RIGHT: Shapes = ['M9 6l6 6-6 6']
-const REFRESH: Shapes = ['M20 11a8 8 0 0 0-14.9-3.9L4 8.5', 'M4 4v4.5h4.5', 'M4 13a8 8 0 0 0 14.9 3.9l1.1-1.4', 'M20 20v-4.5h-4.5']
-const OPEN: Shapes = ['M14 4h6v6', 'M20 4l-9 9', 'M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5']
-const TAB: Shapes = ['M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z', 'M4 9h16', 'M10 4v5']
 const DISH: Shapes = ['M6 3v7a2 2 0 0 0 2 2a2 2 0 0 0 2-2V3', 'M8 3v18', 'M17 21V3c-2.2 1.2-3.5 3.8-3.5 7.2V13a1 1 0 0 0 1 1H17']
 /** Food filter: a salad bowl with a leaf. */
 const FILTER: Shapes = ['M3.5 11.5h17a8.5 6.5 0 0 1-17 0z', 'M9 20.5h6', 'M12 11.5c0-3.6 2.1-6.2 6.3-6.8 0 3.9-2.5 6.4-6.3 6.8', 'M12 11.5l3.2-3.2', 'M9.6 11.5c-.3-2.1-1.7-3.5-3.8-3.8']
@@ -228,6 +223,7 @@ const FILTER_KEYS = [['vegetarian', 'onlyVegetarian'], ['vegan', 'onlyVegan'], [
 
 type State<T> = { data: T | null; error: string; loading: boolean }
 type Day = { date: string; service: Service }
+const NO_WEEKS: ReadonlyMap<string, State<Location>> = new Map()
 
 export function registerPolyViews(api: ValleyPluginApi, { t }: { t: (key: string) => string }) {
   const React = api.React
@@ -235,10 +231,8 @@ export function registerPolyViews(api: ValleyPluginApi, { t }: { t: (key: string
   type Node = ReturnType<typeof h>
 
   const skeleton = createSkeletons(React)
-  const Icon = ({ shapes }: { shapes: Shapes }): Node => h('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.75, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
-    ...shapes.map(d => h('path', { key: d, d })))
-  const problem = (error: unknown) => { const key = `error.${error instanceof Error ? error.message : ''}`; return t(key) === key ? t('error.serviceError') : t(key) }
-  const fill = (template: string, values: Record<string, string | number>) => Object.entries(values).reduce((text, [name, value]) => text.replace(`{${name}}`, String(value)), template)
+  const { Icon, useSettings, useRefresh, useVisible, useActiveInstance } = createKit(api)
+  const problem = errorText(t, 'error')
   const strings = (value: unknown): string[] => Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
   const menusLabel = (count: number) => count === 1 ? t('menus.one') : fill(t('menus.other'), { count })
 
@@ -251,24 +245,20 @@ export function registerPolyViews(api: ValleyPluginApi, { t }: { t: (key: string
   }
 
   function usePreferences() {
-    const [, setTick] = React.useState(0)
-    React.useEffect(() => {
-      const bump = () => setTick(value => value + 1)
-      const offs = [api.ui.onLanguageChanged(bump), api.settings.subscribe(bump)]
-      return () => { for (const off of offs) off() }
-    }, [])
-    const settings = api.settings.get()
-    return {
-      language: sourceLanguage(api.ui.language()),
-      locale: api.ui.language() || 'en',
-      mode: modeOf(settings.mode),
-      tabOrder: tabOrderOf(settings.tabOrder),
-      campus: (TAGS.includes(settings.campus as Tag) ? settings.campus : 'hoengg') as Tag,
-      favorites: strings(settings.favorites),
-      prices: (PRICE_CHOICES.includes(settings.prices as PriceShown) ? settings.prices : 'all') as PriceShown,
-      filters: { vegetarian: settings.onlyVegetarian === true, vegan: settings.onlyVegan === true, glutenFree: settings.onlyGlutenFree === true, lactoseFree: settings.onlyLactoseFree === true } as Filters,
-      ...dayOf(settings.day)
-    }
+    return useSettings(() => {
+      const settings = api.settings.get()
+      return {
+        language: sourceLanguage(api.ui.language()),
+        locale: api.ui.language() || 'en',
+        mode: modeOf(settings.mode),
+        tabOrder: tabOrderOf(settings.tabOrder),
+        campus: (TAGS.includes(settings.campus as Tag) ? settings.campus : 'hoengg') as Tag,
+        favorites: strings(settings.favorites),
+        prices: (PRICE_CHOICES.includes(settings.prices as PriceShown) ? settings.prices : 'all') as PriceShown,
+        filters: { vegetarian: settings.onlyVegetarian === true, vegan: settings.onlyVegan === true, glutenFree: settings.onlyGlutenFree === true, lactoseFree: settings.onlyLactoseFree === true } as Filters,
+        ...dayOf(settings.day)
+      }
+    })
   }
   type Preferences = ReturnType<typeof usePreferences>
   const setDay = (day: Day) => void api.settings.set('day', day)
@@ -289,21 +279,6 @@ export function registerPolyViews(api: ValleyPluginApi, { t }: { t: (key: string
     return state.key === key ? state : { data: null, error: '', loading: key !== null }
   }
 
-  /** True once the element has come near the visible part of its own window. */
-  function useVisible(ref: { current: HTMLElement | null }): boolean {
-    const [visible, setVisible] = React.useState(false)
-    React.useEffect(() => {
-      const element = ref.current
-      const View = element?.ownerDocument.defaultView?.IntersectionObserver
-      if (!element || visible) return
-      if (!View) { setVisible(true); return }
-      const observer = new View(entries => { if (entries.at(-1)?.isIntersecting) { setVisible(true); observer.disconnect() } }, { rootMargin: '300px' })
-      observer.observe(element)
-      return () => observer.disconnect()
-    }, [visible])
-    return visible
-  }
-
   /** ETH Zentrum and Hönggerberg for the week of `date`, in one answer. */
   const useEthWeek = (preferences: Preferences, revision: number, enabled = true) => {
     const monday = mondayOf(preferences.date)
@@ -317,7 +292,7 @@ export function registerPolyViews(api: ValleyPluginApi, { t }: { t: (key: string
   function useUzhWeeks(preferences: Preferences, revision: number) {
     const monday = mondayOf(preferences.date)
     const outlets = useAnswer<Outlet[]>(preferences.language, revision, fresh => api.backend.call<Outlet[]>('uzh.outlets', { language: preferences.language, fresh }))
-    const [weeks, setWeeks] = React.useState<{ key: string; byPath: Map<string, State<Location>> }>({ key: '', byPath: new Map() })
+    const [weeks, setWeeks] = React.useState<{ key: string; byPath: ReadonlyMap<string, State<Location>> }>({ key: '', byPath: NO_WEEKS })
     const key = `${preferences.language}:${monday}:${revision}`
     React.useEffect(() => {
       const list = outlets.data
@@ -335,12 +310,12 @@ export function registerPolyViews(api: ValleyPluginApi, { t }: { t: (key: string
       }
       return () => { live = false }
     }, [outlets.data, key])
-    const byPath = weeks.key === key ? weeks.byPath : new Map<string, State<Location>>()
+    const byPath = weeks.key === key ? weeks.byPath : NO_WEEKS
     const pending = outlets.data ? byPath.size < outlets.data.length || [...byPath.values()].some(state => state.loading) : !outlets.error
     return { outlets, byPath, pending }
   }
 
-  const formatDay = (date: string, locale: string, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`))
+  const formatDay = (date: string, locale: string, options: Intl.DateTimeFormatOptions) => dateFormat(locale, { ...options, timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`))
   const dayTitle = (date: string, locale: string) => formatDay(date, locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 
   function tagsOf(dish: Dish) {
@@ -482,24 +457,26 @@ export function registerPolyViews(api: ValleyPluginApi, { t }: { t: (key: string
       h('button', { type: 'button', className: 'poly-icon-btn', title: t('week.next'), 'aria-label': t('week.next'), onClick: () => setDay({ date: addDays(date, 7), service }) }, h(Icon, { shapes: RIGHT })))
   }
 
-  function useRefresh() {
-    const [revision, setRevision] = React.useState(0)
-    const [refreshing, setRefreshing] = React.useState(false)
-    const refresh = () => { setRefreshing(true); setRevision(value => value + 1); setTimeout(() => setRefreshing(false), 600) }
-    return { revision, refreshing, refresh }
-  }
-
   /** The places of every campus for the day and meal, with their matching menu counts. */
   function usePlaces(preferences: Preferences, revision: number) {
     const eth = useEthWeek(preferences, revision)
     const uzh = useUzhWeeks(preferences, revision)
-    const { date, service, filters } = preferences
-    const serving = (location: Location) => Boolean(menuOf(location, date, service))
-    const ethPlaces = (eth.data ?? []).filter(serving).sort((a, b) => a.name.localeCompare(b.name, preferences.locale))
-    const uzhPlaces = (uzh.outlets.data ?? []).flatMap(outlet => { const week = uzh.byPath.get(outlet.path)?.data; return week && serving(week) ? [week] : [] })
-    const favorites = [...ethPlaces, ...uzhPlaces].filter(row => preferences.favorites.includes(row.id)).sort((a, b) => a.name.localeCompare(b.name, preferences.locale))
-    const byTag: Record<Tag, Location[]> = { favorites, eth: ethPlaces.filter(row => row.campus === 'eth'), hoengg: ethPlaces.filter(row => row.campus === 'hoengg'), uzh: uzhPlaces }
-    const count = (location: Location) => dishesOf(location, date, service, filters).length
+    const { byTag, count } = React.useMemo(() => {
+      const { date, service, filters } = preferences
+      const serving = (location: Location) => Boolean(menuOf(location, date, service))
+      const byName = collator(preferences.locale)
+      const ethPlaces = (eth.data ?? []).filter(serving).sort((a, b) => byName.compare(a.name, b.name))
+      const uzhPlaces = (uzh.outlets.data ?? []).flatMap(outlet => { const week = uzh.byPath.get(outlet.path)?.data; return week && serving(week) ? [week] : [] })
+      const favorites = [...ethPlaces, ...uzhPlaces].filter(row => preferences.favorites.includes(row.id)).sort((a, b) => byName.compare(a.name, b.name))
+      const byTag: Record<Tag, Location[]> = { favorites, eth: ethPlaces.filter(row => row.campus === 'eth'), hoengg: ethPlaces.filter(row => row.campus === 'hoengg'), uzh: uzhPlaces }
+      const counts = new Map<Location, number>()
+      const count = (location: Location) => {
+        let dishes = counts.get(location)
+        if (dishes === undefined) counts.set(location, dishes = dishesOf(location, date, service, filters).length)
+        return dishes
+      }
+      return { byTag, count }
+    }, [preferences, eth.data, uzh.outlets.data, uzh.byPath])
     const ethPending = eth.loading && !eth.data
     const pending: Record<Tag, boolean> = { favorites: ethPending || uzh.pending, eth: ethPending, hoengg: ethPending, uzh: uzh.pending }
     /** Favorites list what has loaded; an unreachable service shows on its own campus tag. */
@@ -532,14 +509,6 @@ export function registerPolyViews(api: ValleyPluginApi, { t }: { t: (key: string
       h('span', null, label),
       h('span', { className: 'poly-tile-count' }, places.pending[campus] && !count ? skeleton.bar(8) : String(count)))
     }))
-  }
-
-  /** The `instanceId` of this plugin's page in the focused workspace tab, followed live. */
-  function useActiveInstance(): string | undefined {
-    const read = () => { const tab = api.getState().activePluginTab; return tab?.pluginId === api.pluginId ? tab.instanceId : undefined }
-    const [instance, setInstance] = React.useState(read)
-    React.useEffect(() => api.subscribe(() => setInstance(read())), [])
-    return instance
   }
 
   const toggleFavorite = (preferences: Preferences, id: string) => void api.settings.set('favorites',
