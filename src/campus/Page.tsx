@@ -1,7 +1,7 @@
 import { React, api, skeletons } from '../city/runtime'
 import { campusText, uiText } from '../city/localization'
 import { CityStage, zoomCity } from '../city/CityView'
-import { setColorMode, setShowGround, useCity } from '../city/store'
+import { setColorMode, setShowGround, useCityValue } from '../city/store'
 import { wgs84ToLv95 } from '../city/geo'
 import { loadIsland } from '../island'
 import type { Lv95Polygon, SceneArea } from '../city/scene'
@@ -104,9 +104,10 @@ const icon = (paths: string[]) => <svg viewBox="0 0 24 24" fill="none" stroke="c
 
 /** Map's round controls at the top right, in both views: zoom in, zoom out and the 2D/3D switch (it names the view it switches to). */
 function MapControls({ view }: { view: 'map' | '3d' }) {
-  const city = useCity()
+  const colorMode = useCityValue(city => city.colorMode)
+  const showGround = useCityValue(city => city.showGround)
   const zoom = (step: number) => view === '3d' ? zoomCity(step) : activeMap?.zoomBy(step)
-  const heights = city.colorMode === 'height'
+  const heights = colorMode === 'height'
   const colourLabel = `${uiText('display.color')}: ${uiText(heights ? 'display.height' : 'display.surfaces')}`
   const groundLabel = `${uiText('display.ground')} · ${uiText('display.groundHint')}`
   const next = view === '3d' ? 'map' : '3d'
@@ -119,8 +120,8 @@ function MapControls({ view }: { view: 'map' | '3d' }) {
       {view === '3d' && <>
         <button type="button" className={`poly-round-btn ${heights ? 'active' : ''}`} data-control="colour" aria-pressed={heights} title={colourLabel} aria-label={colourLabel}
           onClick={() => setColorMode(heights ? 'surfaces' : 'height')}>{icon(['M5 20V12', 'M10 20V7', 'M15 20V10', 'M20 20V4', 'M3 20h18'])}</button>
-        <button type="button" className={`poly-round-btn ${city.showGround ? 'active' : ''}`} data-control="ground" aria-pressed={city.showGround} title={groundLabel} aria-label={uiText('display.ground')}
-          onClick={() => setShowGround(!city.showGround)}>{icon(['M3 17l5-6 4 4 3-3 6 5', 'M3 20h18'])}</button>
+        <button type="button" className={`poly-round-btn ${showGround ? 'active' : ''}`} data-control="ground" aria-pressed={showGround} title={groundLabel} aria-label={uiText('display.ground')}
+          onClick={() => setShowGround(!showGround)}>{icon(['M3 17l5-6 4 4 3-3 6 5', 'M3 20h18'])}</button>
       </>}
     </div>
   )
@@ -164,6 +165,8 @@ function Legend() {
   )
 }
 
+/** One empty list, so a building without floors does not look changed on every render (the 3D view would match its buildings again). */
+const NO_LEVELS: Level[] = []
 
 /** The campus page: the 2D campus map or the 3D city model, the selected building highlighted, its floors and rooms. */
 export function CampusPage() {
@@ -176,7 +179,7 @@ export function CampusPage() {
   const framed = React.useRef(0)
   if (campus.focusOn === code) framed.current = campus.focus
   const outline = code ? campus.outlines?.find(item => item.code === code) ?? null : null
-  const levels = (code && campus.levels?.get(code)) || []
+  const levels = (code && campus.levels?.get(code)) || NO_LEVELS
   const level = levels.some(item => item.id === selection.level) ? selection.level : ''
   React.useEffect(() => { if (level) loadRooms(level) }, [level])
   const rooms = level ? campus.rooms.get(level) ?? null : null
@@ -197,7 +200,7 @@ export function CampusPage() {
     }
   }, [outline, lv95Outlines, level, rooms, levels, campus.room])
 
-  const city = useCity()
+  const modelReady = useCityValue(city => city.status === 'ready')
   const title = building ? `${building.code} · ${addressOf(building)}` : campusText('title')
   const outside3d = selection.view === '3d' && building && building.city !== 'Zürich'
   return (
@@ -223,7 +226,7 @@ export function CampusPage() {
         {/* Legend and credit share one bottom row: side by side when they fit, the legend above the credit when they do not, never on top of each other. */}
         <div className="poly-map-foot">
           {rooms && rooms.length > 0 && <Legend />}
-          {(selection.view === 'map' || city.status === 'ready') && (
+          {(selection.view === 'map' || modelReady) && (
             <div className="z3d-attribution">{selection.view === 'map' ? campusText('map.attribution') : `${uiText('model.attribution')} · ${campusText('map.attribution')}`}</div>
           )}
         </div>

@@ -30,6 +30,17 @@ export function fold(text: string): string {
   return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/([aou])e/g, '$1')
 }
 
+const searchTexts = new WeakMap<Building, { code: string; haystack: string }>()
+/** A building's folded code and everything the search looks in, built once. */
+function searchTextOf(building: Building): { code: string; haystack: string } {
+  let text = searchTexts.get(building)
+  if (!text) {
+    const code = fold(building.code)
+    searchTexts.set(building, text = { code, haystack: `${code} ${fold(addressOf(building))} ${fold(building.canton)}` })
+  }
+  return text
+}
+
 /**
  * The buildings matching `text`: every word must occur in the code or the address. A code that
  * starts with the query comes first, then other code matches, then address matches; ties by code.
@@ -39,8 +50,7 @@ export function searchBuildings(text: string, list: Building[] = BUILDINGS): Bui
   if (!words.length) return list
   const scored: { building: Building; score: number }[] = []
   for (const building of list) {
-    const code = fold(building.code)
-    const haystack = `${code} ${fold(addressOf(building))} ${fold(building.canton)}`
+    const { code, haystack } = searchTextOf(building)
     if (!words.every(word => haystack.includes(word))) continue
     const first = words[0]
     scored.push({ building, score: code === first ? 0 : code.startsWith(first) ? 1 : code.includes(first) ? 2 : 3 })

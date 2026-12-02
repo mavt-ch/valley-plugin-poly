@@ -63,6 +63,11 @@ export function useCity(): CityState {
   return api.React.useSyncExternalStore(subscribe, getState)
 }
 
+/** One value of the state: every loaded tile changes the state, so a surface that shows no tile count reads only what it needs. */
+export function useCityValue<T extends string | number | boolean>(read: (city: CityState) => T): T {
+  return api.React.useSyncExternalStore(subscribe, () => read(getState()))
+}
+
 /** A model installed in the realm's plugin data is read by the backend; else the package's own model is used. */
 let source: 'realm' | 'package' = 'package'
 

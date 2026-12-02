@@ -79,7 +79,7 @@ export function loadLevels(fresh = false): void {
   api.backend.call<Level[]>('campus.levels', { fresh }).then(
     list => {
       const levels = new Map<string, Level[]>()
-      for (const level of list) levels.set(level.code, [...(levels.get(level.code) ?? []), level])
+      for (const level of list) { const known = levels.get(level.code); if (known) known.push(level); else levels.set(level.code, [level]) }
       updateCampus({ levels, levelsStatus: 'ready' })
     },
     error => { failed(error); updateCampus({ levelsStatus: 'error' }) })

@@ -1,5 +1,6 @@
-import { React, skeletons } from '../city/runtime'
+import { React, api, skeletons } from '../city/runtime'
 import { campusText } from '../city/localization'
+import { CLOSE, OPEN, RIGHT, SEARCH } from '../kit'
 import { addressOf, buildingOf, fold, groupBuildings, searchBuildings, type Building, type CampusGroup } from './data'
 import { parseRoomQuery, type Room } from './services'
 import { loadLevels, searchRooms, selectBuilding, selectRoom, showPlace, useCampus, useSelection } from './store'
@@ -10,10 +11,6 @@ const svg = (paths: string[], extra?: Record<string, unknown>) => (
 )
 /** The campus map's icon: a location pin (the tab, the rows and the page). */
 const PIN = ['M19 10c0 4.6-7 11-7 11s-7-6.4-7-11a7 7 0 0 1 14 0Z', 'M9.5 10a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0']
-const SEARCH = ['M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13', 'M20 20l-4.8-4.8']
-const CLOSE = ['M18 6 6 18', 'M6 6l12 12']
-const CHEVRON = ['M9 6l6 6-6 6']
-const LINK = ['M14 4h6v6', 'M20 4l-9 9', 'M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5']
 const DOOR = ['M4 21h16', 'M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17', 'M14.5 12.5v.01']
 /** Room answers wait this long after the last keystroke. */
 const ROOM_DELAY = 250
@@ -35,7 +32,7 @@ function BuildingCard({ building }: { building: Building }) {
         {' · '}
         {campus.levelsStatus === 'ready' ? (floors ? campusText(floors === 1 ? 'floors.one' : 'floors.other', { count: floors }) : campusText('floors.none')) : campus.levelsStatus === 'error' ? '—' : skeletons().bar(48, { className: 'inline' })}
       </div>
-      <a className="poly-building-link" href={building.link} target="_blank" rel="noreferrer">{svg(LINK)}<span>{campusText('building.link')}</span></a>
+      <a className="poly-building-link" href={building.link} target="_blank" rel="noreferrer">{svg(OPEN)}<span>{campusText('building.link')}</span></a>
     </section>
   )
 }
@@ -66,7 +63,7 @@ export function CampusPanelBody() {
     }, ROOM_DELAY)
     return () => { live = false; clearTimeout(timer) }
   }, [roomKey])
-  const groups = groupBuildings(buildings)
+  const groups = React.useMemo(() => groupBuildings(buildings), [buildings])
   // The Zürich places (landmarks to fly to) always come last, in 2D and in 3D, filtered by the same search.
   const places = React.useMemo(() => { const text = fold(query.trim()); return text ? PLACES.filter(place => fold(place.name).includes(text)) : PLACES }, [query])
   const searching = query.trim().length > 0
@@ -76,11 +73,28 @@ export function CampusPanelBody() {
   const isOpen = (section: Section) => searching || !folded.has(section)
   const head = (section: Section, count?: number) => (
     <button type="button" className={`poly-group-head ${isOpen(section) ? 'open' : ''}`} aria-expanded={isOpen(section)} onClick={() => toggle(section)}>
-      <span className="poly-group-chevron">{svg(CHEVRON)}</span>
+      <span className="poly-group-chevron">{svg(RIGHT)}</span>
       <span className="poly-group-name">{campusText(`group.${section}`)}</span>
       {count !== undefined && <span className="poly-group-count">{count}</span>}
     </button>
   )
+  // 225 rows: an answer for the floors or a room redraws the panel around them.
+  const buildingGroups = React.useMemo(() => groups.map(({ group, buildings: list }) => (
+    <div key={group} className="poly-group" data-group={group}>
+      {head(group, list.length)}
+      {isOpen(group) && list.map(building => (
+        <button key={building.code} type="button" data-building={building.code}
+          className={`poly-building-row ${building.code === selection.building?.code ? 'active' : ''}`}
+          onClick={() => selectBuilding(building.code, title)}>
+          <span className="poly-building-icon">{svg(PIN)}</span>
+          <span className="poly-building-row-meta">
+            <span className="poly-building-row-code">{building.code}</span>
+            <span className="poly-building-row-sub">{addressOf(building)}</span>
+          </span>
+        </button>
+      ))}
+    </div>
+  )), [groups, folded, searching, selection.building, api.ui.language()])
   const pickFirst = () => {
     const room = rooms?.rooms[0]
     if (room) selectRoom(room, title)
@@ -122,22 +136,7 @@ export function CampusPanelBody() {
             ))}
           </div>
         )}
-        {groups.map(({ group, buildings: list }) => (
-          <div key={group} className="poly-group" data-group={group}>
-            {head(group, list.length)}
-            {isOpen(group) && list.map(building => (
-              <button key={building.code} type="button" data-building={building.code}
-                className={`poly-building-row ${building.code === selection.building?.code ? 'active' : ''}`}
-                onClick={() => selectBuilding(building.code, title)}>
-                <span className="poly-building-icon">{svg(PIN)}</span>
-                <span className="poly-building-row-meta">
-                  <span className="poly-building-row-code">{building.code}</span>
-                  <span className="poly-building-row-sub">{addressOf(building)}</span>
-                </span>
-              </button>
-            ))}
-          </div>
-        ))}
+        {buildingGroups}
         {places.length > 0 && (
           <div className="poly-group" data-group="zurich">
             {head('zurich', places.length)}
