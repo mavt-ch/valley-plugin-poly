@@ -192,8 +192,8 @@ const CAMPUS_ICONS: Record<Campus, Shapes> = {
  * predecessor, Zürich 3D, as `city`. Their order is the user's (26 Nov): the hidden `tabOrder` setting.
  */
 export type Mode = 'elink' | 'menu' | 'campus' | 'news' | 'polybox'
-const MODES: Mode[] = ['elink', 'menu', 'campus', 'news', 'polybox']
-const MODE_ICONS: Record<Mode, Shapes> = { elink: BUS_ICON, menu: DISH, campus: CAMPUS_ICONS.eth, news: NEWS_ICON, polybox: POLYBOX_ICON }
+export const MODES: Mode[] = ['elink', 'menu', 'campus', 'news', 'polybox']
+export const MODE_ICONS: Record<Mode, Shapes> = { elink: BUS_ICON, menu: DISH, campus: CAMPUS_ICONS.eth, news: NEWS_ICON, polybox: POLYBOX_ICON }
 /** The catalog key of a feature's name. */
 export const modeTitleKey = (mode: Mode) => mode === 'campus' ? 'campusMap.title' : `${mode}.title`
 /** The saved tab order: every mode once, unknown or repeated entries dropped, missing ones appended in the default order. */

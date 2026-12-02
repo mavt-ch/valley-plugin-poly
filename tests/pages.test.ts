@@ -1,10 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createMockValleyApi } from '@valley/plugin-testkit'
-import { PLUGIN_SURFACE_V1, WORKSPACE_BOOKMARK_V1, type PluginSurfaceSnapshot } from '@valley/plugin-sdk'
+import { PLUGIN_SURFACE_V1, WORKSPACE_BOOKMARK_V1, isUiVisual, type PluginSurfaceSnapshot } from '@valley/plugin-sdk'
 import { initRuntime } from '../src/city/runtime'
 import { featureOf, registerPages, type PolyboxPages } from '../src/pages'
 import { titleTab } from '../src/titles'
-import config from '../config.json'
 import en from '../locales/en.json'
 
 const t = (key: string) => (en as Record<string, string>)[key] ?? key
@@ -29,17 +28,19 @@ function harness(settings: Record<string, unknown> = {}) {
 const PAGES: [string | undefined, string][] = [['menu', 'menu'], [undefined, 'menu'], ['place:eth:1', 'menu'], ['elink', 'elink'], ['campus', 'campus'], ['campus-x', 'campus'], ['news', 'news'], ['polybox', 'polybox'], ['polybox:AbCdEf1234567', 'polybox']]
 
 describe('Poly pages as Valley surfaces', () => {
-  it('gives every page a bookmark, a link state and the Polybahn as its tab icon', () => {
+  it('gives every page a bookmark, a link state and its feature\'s own tab icon', () => {
     const { snapshot, provided } = harness({ campus: 'eth' })
     expect(provided).toEqual([WORKSPACE_BOOKMARK_V1, PLUGIN_SURFACE_V1])
+    const icons = new Set<string>()
     for (const [instance, feature] of PAGES) {
       expect(featureOf(instance)).toBe(feature)
       const page = snapshot(instance)
-      expect(page.visual).toBeUndefined()
+      expect(isUiVisual(page.visual)).toBe(true)
+      icons.add(JSON.stringify(page.visual))
       expect(page.bookmark).toMatchObject({ surface: 'main_workspace', title: page.title, state: page.view })
       expect(page.view.page).toBe(instance ?? 'menu')
     }
-    expect(config).toMatchObject({ icon: 'icon.svg', keepTabIcon: true })
+    expect(icons.size).toBe(5)
   })
 
   it('names the page after what it shows and leaves back and forward to the tab, except in Polybox', () => {
