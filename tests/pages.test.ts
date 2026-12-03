@@ -13,16 +13,17 @@ function harness(settings: Record<string, unknown> = {}) {
   api.settings.get = () => settings
   api.settings.set = vi.fn(async (key: string, value: unknown) => { settings[key] = value; return { ok: true } }) as unknown as typeof api.settings.set
   api.settings.subscribe = () => () => {}
-  let surface: { getSnapshot(instanceId?: string): PluginSurfaceSnapshot; restore(state: Record<string, unknown>, instanceId?: string, options?: { background?: boolean }): void } | null = null
+  let surface: { getSnapshot(instanceId?: string): PluginSurfaceSnapshot; restore(state: Record<string, unknown>, instanceId?: string, options?: { background?: boolean }): Promise<void> } | null = null
   const provided: unknown[] = []
   api.interop.extensions.provide = vi.fn((contract: unknown, value: never) => { provided.push(contract); surface = value; return () => {} }) as unknown as typeof api.interop.extensions.provide
   api.interop.services.provide = vi.fn((contract: unknown) => { provided.push(contract); return () => {} }) as unknown as typeof api.interop.services.provide
   initRuntime(api)
   const folders = new Map<string, string>()
+  const opened: [string, string][] = []
   const controller = { canGoBack: true, canGoForward: false, goBack: () => {}, goForward: () => {} }
-  const polybox: PolyboxPages = { subscribe: () => () => {}, pathOf: token => folders.get(token) ?? '', showFolder: (token, path) => { folders.set(token, path) }, controllerOf: token => token === 'AbCdEf1234567' ? controller : undefined }
+  const polybox: PolyboxPages = { subscribe: () => () => {}, pathOf: token => folders.get(token) ?? '', showFolder: (token, path) => { folders.set(token, path) }, openFile: async (token, path) => { opened.push([token, path]) }, controllerOf: token => token === 'AbCdEf1234567' ? controller : undefined }
   registerPages(api, t, polybox)
-  return { api, settings, folders, provided, controller, snapshot: (instanceId?: string) => surface!.getSnapshot(instanceId), restore: (state: Record<string, unknown>, instanceId?: string, options?: { background?: boolean }) => surface!.restore(state, instanceId, options) }
+  return { api, settings, folders, opened, provided, controller, snapshot: (instanceId?: string) => surface!.getSnapshot(instanceId), restore: (state: Record<string, unknown>, instanceId?: string, options?: { background?: boolean }) => surface!.restore(state, instanceId, options) }
 }
 
 const PAGES: [string | undefined, string][] = [['menu', 'menu'], [undefined, 'menu'], ['place:eth:1', 'menu'], ['elink', 'elink'], ['campus', 'campus'], ['campus-x', 'campus'], ['news', 'news'], ['polybox', 'polybox'], ['polybox:AbCdEf1234567', 'polybox']]
@@ -56,18 +57,26 @@ describe('Poly pages as Valley surfaces', () => {
     expect(snapshot('polybox:AbCdEf1234567').view).toEqual({ page: 'polybox:AbCdEf1234567', folder: 'Serien' })
   })
 
-  it('restores a bookmark or link with its page\'s state, and only the folder in the background', () => {
-    const { restore, settings, folders } = harness({ mode: 'menu', building: '', campusView: 'map' })
-    restore({ page: 'campus', view: '3d', building: 'HG' }, 'campus', { background: true })
+  it('restores a bookmark or link with its page\'s state, and only the folder in the background', async () => {
+    const { restore, settings, folders, opened } = harness({ mode: 'menu', building: '', campusView: 'map' })
+    await restore({ page: 'campus', view: '3d', building: 'HG' }, 'campus', { background: true })
     expect(settings).toMatchObject({ mode: 'menu', building: '', campusView: 'map' })
-    restore({ page: 'campus', view: '3d', building: 'HG' }, 'campus')
+    await restore({ page: 'campus', view: '3d', building: 'HG' }, 'campus')
     expect(settings).toMatchObject({ mode: 'campus', building: 'HG', campusView: '3d' })
-    restore({ page: 'news', feed: 'media' }, 'news')
+    await restore({ page: 'news', feed: 'media' }, 'news')
     expect(settings).toMatchObject({ mode: 'news', newsFeed: 'media' })
-    restore({ page: 'polybox:AbCdEf1234567', folder: 'Serien' }, 'polybox:AbCdEf1234567', { background: true })
+    await restore({ page: 'polybox:AbCdEf1234567', folder: 'Serien' }, 'polybox:AbCdEf1234567', { background: true })
     expect(folders.get('AbCdEf1234567')).toBe('Serien')
-    expect(() => restore({ page: 'campus', building: 'XXX' }, 'campus')).toThrow()
-    expect(() => restore({ page: 'elink' }, 'campus')).toThrow()
-    expect(() => restore({ page: 'polybox:AbCdEf1234567', folder: '../x' }, 'polybox:AbCdEf1234567')).toThrow()
+    const file = { page: 'polybox:AbCdEf1234567', folder: 'Slides', file: 'Slides/Lesson11.pdf' }
+    await restore(file, 'polybox:AbCdEf1234567', { background: true })
+    expect(opened).toEqual([])
+    await restore(file, 'polybox:AbCdEf1234567')
+    expect(opened).toEqual([['AbCdEf1234567', 'Slides/Lesson11.pdf']])
+    expect(folders.get('AbCdEf1234567')).toBe('Slides')
+    await expect(restore({ page: 'polybox:AbCdEf1234567', file: '../x' }, 'polybox:AbCdEf1234567')).rejects.toThrow()
+    await expect(restore({ page: 'campus', file: 'x.pdf' }, 'campus')).rejects.toThrow()
+    await expect(restore({ page: 'campus', building: 'XXX' }, 'campus')).rejects.toThrow()
+    await expect(restore({ page: 'elink' }, 'campus')).rejects.toThrow()
+    await expect(restore({ page: 'polybox:AbCdEf1234567', folder: '../x' }, 'polybox:AbCdEf1234567')).rejects.toThrow()
   })
 })

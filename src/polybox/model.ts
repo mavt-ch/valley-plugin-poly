@@ -25,6 +25,9 @@ export const sharePageUrl = (token: string, path = '') => `https://polybox.ethz.
 /** A folder path inside a share: relative, `/`-separated, no empty, `.` or `..` segment. */
 export const isSharePath = (value: unknown): value is string => typeof value === 'string' && value.length <= 1000 && (value === '' || value.split('/').every(part => part !== '' && part !== '.' && part !== '..'))
 
+/** The folder a share's file lies in, `''` at the top. */
+export const folderOf = (path: string) => path.split('/').slice(0, -1).join('/')
+
 /** One path segment as a realm file or folder name: no separators or control characters, no leading dot, never a reserved name. */
 export function realmSegment(name: string): string {
   const clean = name.replace(/[\u0000-\u001f\u007f/\\:]/g, ' ').replace(/\s+/g, ' ').trim().replace(/^\.+/, '').trim()

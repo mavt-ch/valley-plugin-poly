@@ -77,7 +77,7 @@ function harness(view: 'panel' | 'page', settings: Record<string, unknown> = {},
   let controller: { canGoBack: boolean; canGoForward: boolean; goBack(): void; goForward(): void } | null = null
   const navigation = { setController: (next: typeof controller) => { controller = next } }
   const { container, unmount } = render(api.React.createElement(view === 'panel' ? views.PolyboxPanelBody : views.PolyboxPage, { instanceId, navigation } as never))
-  return { backend, emit, unmount, copy, settings, calls, open, openFile, system, finder, inFiles, ownData, goBack, controller: () => controller, openMainTab, setTitle, menus, container, choose: (id: string | null) => { choice = id } }
+  return { pages: views.pages, backend, emit, unmount, copy, settings, calls, open, openFile, system, finder, inFiles, ownData, goBack, controller: () => controller, openMainTab, setTitle, menus, container, choose: (id: string | null) => { choice = id } }
 }
 const paste = (target: Element, text: string) => fireEvent.paste(target, { clipboardData: { getData: (type: string) => type === 'text/plain' ? text : '' } })
 
@@ -172,7 +172,7 @@ describe('Polybox page', () => {
     fireEvent.click(container.querySelector('[data-path="Serie 2.pdf"]')!)
     await settle()
     expect(calls.at(-1)).toEqual(['polybox.keep', { token: 'AbCdEf1234567', path: 'Serie 2.pdf', size: 104601, modified: '2026-09-23T16:18:49.000Z' }])
-    expect(ownData).toHaveBeenLastCalledWith('polybox/AbCdEf1234567/Serie 2.pdf', { newTab: false, title: 'Serie 2.pdf' })
+    expect(ownData).toHaveBeenLastCalledWith('polybox/AbCdEf1234567/Serie 2.pdf', { newTab: false, title: 'Serie 2.pdf', link: { instanceId: 'polybox:AbCdEf1234567', state: { page: 'polybox:AbCdEf1234567', folder: '', file: 'Serie 2.pdf' } } })
     expect(system).not.toHaveBeenCalled()
     expect(openFile).not.toHaveBeenCalled()
     expect(open).not.toHaveBeenCalled()
@@ -201,7 +201,7 @@ describe('Polybox page', () => {
     choose('system'); fireEvent.contextMenu(row()); await settle()
     expect(system).toHaveBeenLastCalledWith('.valley/plugins/data/poly/polybox/AbCdEf1234567/Serie 2.pdf')
     choose('tab'); fireEvent.contextMenu(row()); await settle()
-    expect(ownData).toHaveBeenLastCalledWith('polybox/AbCdEf1234567/Serie 2.pdf', { newTab: true, title: 'Serie 2.pdf' })
+    expect(ownData).toHaveBeenLastCalledWith('polybox/AbCdEf1234567/Serie 2.pdf', { newTab: true, title: 'Serie 2.pdf', link: { instanceId: 'polybox:AbCdEf1234567', state: { page: 'polybox:AbCdEf1234567', folder: '', file: 'Serie 2.pdf' } } })
     choose('website'); fireEvent.contextMenu(row()); await settle()
     expect(open).toHaveBeenLastCalledWith(SHARE)
     expect(openFile).not.toHaveBeenCalled()
@@ -462,7 +462,7 @@ describe('Polybox download and sync', () => {
 
   it('lists and opens a downloaded subject offline, with the error as a note only', async () => {
     const status: SyncStatus = { ...SYNC_IDLE, state: 'error', error: 'networkError', at: '2026-12-01T10:00:00.000Z' }
-    const { container, ownData } = harness('page', { ...SYNCED }, 'polybox:AbCdEf1234567', undefined, { offline: true, status, saved: { '': ROOT, 'Übungsstunden': LESSONS } })
+    const { container, ownData, pages, calls } = harness('page', { ...SYNCED }, 'polybox:AbCdEf1234567', undefined, { offline: true, status, saved: { '': ROOT, 'Übungsstunden': LESSONS } })
     await settle()
     expect(names(container)).toEqual(['Übungsstunden', 'Serie 2.pdf', 'Serie 10.pdf'])
     // Said once, by the listing; the tick stays, since the files are there.
@@ -470,7 +470,10 @@ describe('Polybox download and sync', () => {
     expect(button(container).className).not.toContain('error')
     fireEvent.click(container.querySelector('[data-path="Serie 2.pdf"]')!)
     await settle()
-    expect(ownData).toHaveBeenLastCalledWith('polybox/AbCdEf1234567/Serie 2.pdf', { newTab: false, title: 'Serie 2.pdf' })
+    expect(ownData).toHaveBeenLastCalledWith('polybox/AbCdEf1234567/Serie 2.pdf', { newTab: false, title: 'Serie 2.pdf', link: { instanceId: 'polybox:AbCdEf1234567', state: { page: 'polybox:AbCdEf1234567', folder: '', file: 'Serie 2.pdf' } } })
+    await pages.openFile('AbCdEf1234567', 'Übungsstunden/Lektion 01.pdf')
+    expect(ownData).toHaveBeenLastCalledWith('polybox/AbCdEf1234567/Übungsstunden/Lektion 01.pdf', expect.objectContaining({ newTab: false, title: 'Lektion 01.pdf' }))
+    expect(asked(calls, 'polybox.keep').at(-1)).toHaveProperty('size')
     fireEvent.click(container.querySelector('[data-path="Übungsstunden"]')!)
     await settle()
     expect(names(container)).toEqual(['Lektion 01.pdf'])

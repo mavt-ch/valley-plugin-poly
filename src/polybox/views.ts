@@ -16,6 +16,7 @@ import type { PolyboxPages } from '../pages'
 import { titleTab } from '../titles'
 import { createSkeletons } from '../skeleton'
 import {
+  folderOf,
   MAX_LINKS, POLYBOX_INSTANCE, SYNC_EVENT, SYNC_IDLE, isShareToken, linksOf, parsePasted, shareToken, sharePageUrl, sortFiles, sortOf, subjectInstance, subjectOf,
   type PolyboxFile, type PolyboxLink, type SortKey, type SyncStatus
 } from './model'
@@ -676,6 +677,19 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
       note ? h('div', { className: 'pbx-lock-note', role: 'alert' }, note) : null)
   }
 
+  const refusals: Record<string, string> = { missing: 'notFound', 'not-a-file': 'notFound', 'plugin-unavailable': 'unavailable' }
+  /** Keeps a share's file and opens it in Valley's viewer; its ⋯ menu (3 Dec, on request) links back to the file through the subject's page. */
+  const openKept = async (token: string, request: { token: string; path: string }, title: string, newTab: boolean) => {
+    const relPath = await api.backend.call<string>('polybox.keep', request)
+    const own = `plugins/data/${api.pluginId}/`
+    const at = relPath.indexOf(own)
+    if (at < 0) throw new Error('formatError')
+    const page = subjectInstance(token)
+    const options = { newTab, title, link: { instanceId: page, state: { page, folder: folderOf(request.path), file: request.path } } }
+    const result = await api.files.openOwnData(relPath.slice(at + own.length), options)
+    if (result.status === 'refused') throw new Error(refusals[result.reason] ?? 'serviceError')
+  }
+
   function SubjectPage({ token, instanceId, navigation }: { token: string; instanceId?: string; navigation?: MainWorkspaceNavigation }): Node {
     const links = useLinks()
     const link = links.find(row => shareToken(row.url) === token)
@@ -734,20 +748,13 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
      * also open it in valley"); the menu also hands it to the system's default app or shows it in Finder.
      */
     type Action = 'valley' | 'tab' | 'system' | 'finder'
-    const refusals: Record<string, string> = { missing: 'notFound', 'not-a-file': 'notFound', 'plugin-unavailable': 'unavailable' }
     const act = async (file: PolyboxFile, action: Action) => {
       setOpening(file.path); setOpenError('')
       try {
         const request = { token, path: file.path, ...(file.size === undefined ? {} : { size: file.size }), ...(file.modified ? { modified: file.modified } : {}) }
         if (action === 'finder') { await api.backend.call('polybox.reveal', request); return }
-        const relPath = await api.backend.call<string>('polybox.keep', request)
-        if (action === 'valley' || action === 'tab') {
-          const own = `plugins/data/${api.pluginId}/`
-          const at = relPath.indexOf(own)
-          if (at < 0) throw new Error('formatError')
-          const result = await api.files.openOwnData(relPath.slice(at + own.length), { newTab: action === 'tab', title: file.name })
-          if (result.status === 'refused') throw new Error(refusals[result.reason] ?? 'serviceError')
-        } else api.files.openWithDefaultApp(relPath)
+        if (action === 'valley' || action === 'tab') await openKept(token, request, file.name, action === 'tab')
+        else api.files.openWithDefaultApp(await api.backend.call<string>('polybox.keep', request))
       } catch (error) { setOpenError(problem(error)) }
       finally { setOpening(current => current === file.path ? '' : current) }
     }
@@ -916,6 +923,13 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
       if (trail.stack[trail.index] === path) return
       folders.set(token, { stack: [...trail.stack.slice(0, trail.index + 1), path].slice(-100), index: Math.min(trail.index + 1, 99) })
       shownChanged()
+    },
+    // What is known of the file (the page's listing, else the subject's downloaded one) lets a kept file open offline.
+    openFile: async (token, path) => {
+      const folder = folderOf(path)
+      const files = listings.get(`${token}:${folder}`) ?? await api.backend.call<PolyboxFile[] | null>('polybox.saved', { token, path: folder }).catch(() => null)
+      const file = files?.find(entry => entry.path === path && !entry.isFolder)
+      await openKept(token, { token, path, ...(file?.size === undefined ? {} : { size: file.size }), ...(file?.modified ? { modified: file.modified } : {}) }, path.slice(path.lastIndexOf('/') + 1), false)
     },
     controllerOf: token => controllers.get(token)
   }

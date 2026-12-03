@@ -4,7 +4,7 @@ import { getCampus, isCampusInstance, readSelection, updateCampus } from './camp
 import { isElinkInstance } from './elink/model'
 import { articleOf, isNewsInstance, newsSourceOf } from './news/model'
 import { MENU_INSTANCE, placeOf } from './model'
-import { isPolyboxInstance, isSharePath, subjectOf } from './polybox/model'
+import { folderOf, isPolyboxInstance, isSharePath, subjectOf } from './polybox/model'
 import { subscribeTitles, titleOfTab } from './titles'
 import { MODES, MODE_ICONS, modeTitleKey, type Mode } from './views'
 
@@ -22,7 +22,7 @@ const visuals = Object.fromEntries(MODES.map(mode => [mode, {
 const text = { type: 'string' } as const
 const stateSchema = {
   type: 'object',
-  properties: { page: text, campus: text, building: text, level: text, view: text, feed: text, folder: text },
+  properties: { page: text, campus: text, building: text, level: text, view: text, feed: text, folder: text, file: text },
   required: ['page'],
   additionalProperties: false
 } satisfies InteropValueSchema
@@ -32,6 +32,8 @@ export interface PolyboxPages {
   /** The folder a subject's page shows. */
   pathOf(token: string): string
   showFolder(token: string, path: string): void
+  /** Opens a share's file in Valley's viewer, kept first; rejects when it cannot be shown. */
+  openFile(token: string, path: string): Promise<void>
   controllerOf(token: string): PluginSurfaceSnapshot['navigation']
 }
 
@@ -66,7 +68,7 @@ export function registerPages(api: ValleyPluginApi, t: (key: string) => string, 
     return titleOfTab(instanceId) || t(modeTitleKey(feature))
   }
   const description = (instanceId: string | undefined) => `${t('manifest.name')} · ${t(modeTitleKey(featureOf(instanceId)))}`
-  const validate = (state: Record<string, unknown>) => typeof state.page === 'string' && (state.building === undefined || buildingOf(state.building) !== null) && (state.folder === undefined || isSharePath(state.folder))
+  const validate = (state: Record<string, unknown>) => typeof state.page === 'string' && (state.building === undefined || buildingOf(state.building) !== null) && (state.folder === undefined || isSharePath(state.folder)) && (state.file === undefined || isSharePath(state.file) && state.file !== '' && subjectOf(state.page) !== null)
   return provideBookmarkSurface(api, {
     id: 'poly.main_workspace',
     surface: 'main_workspace',
@@ -84,10 +86,10 @@ export function registerPages(api: ValleyPluginApi, t: (key: string) => string, 
         navigation: (token && polybox.controllerOf(token)) || NO_STEPS
       }
     },
-    restore: (state, instanceId, options) => {
+    restore: async (state, instanceId, options) => {
       if (!validate(state) || state.page !== (instanceId ?? MENU_INSTANCE)) throw new Error('invalid')
       const token = subjectOf(instanceId)
-      if (token) polybox.showFolder(token, typeof state.folder === 'string' ? state.folder : '')
+      if (token) polybox.showFolder(token, typeof state.file === 'string' ? folderOf(state.file) : typeof state.folder === 'string' ? state.folder : '')
       if (options?.background) return
       const feature = featureOf(instanceId)
       const set = (key: string, value: unknown) => { if (api.settings.get()[key] !== value) void api.settings.set(key, value as never) }
@@ -101,6 +103,7 @@ export function registerPages(api: ValleyPluginApi, t: (key: string) => string, 
       }
       if (feature === 'news' && state.feed !== undefined) set('newsFeed', newsSourceOf(state.feed))
       if (feature === 'menu' && typeof state.campus === 'string') set('campus', state.campus)
+      if (token && typeof state.file === 'string') await polybox.openFile(token, state.file)
     }
   }, {
     stateSchema,
