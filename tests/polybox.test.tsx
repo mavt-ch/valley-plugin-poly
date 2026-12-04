@@ -77,7 +77,7 @@ function harness(view: 'panel' | 'page', settings: Record<string, unknown> = {},
   let controller: { canGoBack: boolean; canGoForward: boolean; goBack(): void; goForward(): void } | null = null
   const navigation = { setController: (next: typeof controller) => { controller = next } }
   const { container, unmount } = render(api.React.createElement(view === 'panel' ? views.PolyboxPanelBody : views.PolyboxPage, { instanceId, navigation } as never))
-  return { pages: views.pages, backend, emit, unmount, copy, settings, calls, open, openFile, system, finder, inFiles, ownData, goBack, controller: () => controller, openMainTab, setTitle, menus, container, choose: (id: string | null) => { choice = id } }
+  return { api, views, pages: views.pages, backend, emit, unmount, copy, settings, calls, open, openFile, system, finder, inFiles, ownData, goBack, controller: () => controller, openMainTab, setTitle, menus, container, choose: (id: string | null) => { choice = id } }
 }
 const paste = (target: Element, text: string) => fireEvent.paste(target, { clipboardData: { getData: (type: string) => type === 'text/plain' ? text : '' } })
 
@@ -168,11 +168,19 @@ describe('Polybox page', () => {
     const names = () => [...container.querySelectorAll('.pbx-file-name')].map(name => name.textContent)
     expect(names()).toEqual(['Übungsstunden', 'Serie 2.pdf', 'Serie 10.pdf'])
     expect(container.querySelector('[data-path="Serie 10.pdf"] .pbx-file-size')?.textContent).toBe('362 KB')
-    // A file is kept in Polybox's data folder and opens read-only in Valley's own viewer.
+    // A click selects a file for the preview and opens nothing.
+    const listed = calls.length
     fireEvent.click(container.querySelector('[data-path="Serie 2.pdf"]')!)
     await settle()
+    expect(container.querySelector('[data-path="Serie 2.pdf"]')?.getAttribute('aria-selected')).toBe('true')
+    expect(container.querySelector('[data-path="Serie 2.pdf"]')?.className).toContain('selected')
+    expect(calls).toHaveLength(listed)
+    expect(ownData).not.toHaveBeenCalled()
+    // A double click keeps it in Polybox's data folder and opens it read-only in Valley's own viewer.
+    fireEvent.doubleClick(container.querySelector('[data-path="Serie 2.pdf"]')!)
+    await settle()
     expect(calls.at(-1)).toEqual(['polybox.keep', { token: 'AbCdEf1234567', path: 'Serie 2.pdf', size: 104601, modified: '2026-09-23T16:18:49.000Z' }])
-    expect(ownData).toHaveBeenLastCalledWith('polybox/AbCdEf1234567/Serie 2.pdf', { newTab: false, title: 'Serie 2.pdf', link: { instanceId: 'polybox:AbCdEf1234567', state: { page: 'polybox:AbCdEf1234567', folder: '', file: 'Serie 2.pdf' } } })
+    expect(ownData).toHaveBeenLastCalledWith('polybox/AbCdEf1234567/Serie 2.pdf', { newTab: false, title: 'Serie 2.pdf', link: { instanceId: 'polybox:AbCdEf1234567', state: { page: 'polybox:AbCdEf1234567', folder: '', file: 'Serie 2.pdf' } }, crumbs: [{ label: 'Analysis I', link: { instanceId: 'polybox:AbCdEf1234567', state: { page: 'polybox:AbCdEf1234567', folder: '' } } }] })
     expect(system).not.toHaveBeenCalled()
     expect(openFile).not.toHaveBeenCalled()
     expect(open).not.toHaveBeenCalled()
@@ -201,14 +209,121 @@ describe('Polybox page', () => {
     choose('system'); fireEvent.contextMenu(row()); await settle()
     expect(system).toHaveBeenLastCalledWith('.valley/plugins/data/poly/polybox/AbCdEf1234567/Serie 2.pdf')
     choose('tab'); fireEvent.contextMenu(row()); await settle()
-    expect(ownData).toHaveBeenLastCalledWith('polybox/AbCdEf1234567/Serie 2.pdf', { newTab: true, title: 'Serie 2.pdf', link: { instanceId: 'polybox:AbCdEf1234567', state: { page: 'polybox:AbCdEf1234567', folder: '', file: 'Serie 2.pdf' } } })
+    expect(ownData).toHaveBeenLastCalledWith('polybox/AbCdEf1234567/Serie 2.pdf', { newTab: true, title: 'Serie 2.pdf', link: { instanceId: 'polybox:AbCdEf1234567', state: { page: 'polybox:AbCdEf1234567', folder: '', file: 'Serie 2.pdf' } }, crumbs: [{ label: 'Analysis I', link: { instanceId: 'polybox:AbCdEf1234567', state: { page: 'polybox:AbCdEf1234567', folder: '' } } }] })
     choose('website'); fireEvent.contextMenu(row()); await settle()
     expect(open).toHaveBeenLastCalledWith(SHARE)
     expect(openFile).not.toHaveBeenCalled()
     // A refusal from Valley shows in plain words.
     ownData.mockResolvedValueOnce({ status: 'refused', reason: 'missing' } as never)
-    fireEvent.click(row()); await settle()
+    fireEvent.doubleClick(row()); await settle()
     expect(container.querySelector('[role="alert"]')?.textContent).toBe('This share or folder no longer exists.')
+  })
+
+  it('names the subject and its folders as the opened file\'s path, each leading back to its folder', async () => {
+    const { container, ownData } = harness('page', { polyboxLinks: [{ name: 'Analysis I', url: SHARE }] }, 'polybox:AbCdEf1234567')
+    await settle()
+    fireEvent.click(container.querySelector('[data-path="Übungsstunden"]')!)
+    await settle()
+    fireEvent.keyDown(container.querySelector('[data-path="Übungsstunden/Lektion 01.pdf"]')!, { key: 'Enter' })
+    await settle()
+    const page = 'polybox:AbCdEf1234567'
+    expect(ownData).toHaveBeenLastCalledWith('polybox/AbCdEf1234567/Übungsstunden/Lektion 01.pdf', {
+      newTab: false, title: 'Lektion 01.pdf', link: { instanceId: page, state: { page, folder: 'Übungsstunden', file: 'Übungsstunden/Lektion 01.pdf' } },
+      crumbs: [{ label: 'Analysis I', link: { instanceId: page, state: { page, folder: '' } } }, { label: 'Übungsstunden', link: { instanceId: page, state: { page, folder: 'Übungsstunden' } } }]
+    })
+  })
+
+  it('moves the selection with the arrow keys, Home and End, clears it with Escape and on a folder change', async () => {
+    const { container, ownData } = harness('page', { polyboxLinks: [{ name: 'Analysis I', url: SHARE }] }, 'polybox:AbCdEf1234567')
+    await settle()
+    const chosen = () => [...container.querySelectorAll('[aria-selected="true"]')].map(element => element.getAttribute('data-path'))
+    const entry = (path: string) => container.querySelector(`[data-path="${path}"]`) as HTMLElement
+    expect(container.querySelector('[role="listbox"]')?.getAttribute('aria-label')).toBe('Entries of this folder')
+    // The first entry takes the tab stop until something is selected.
+    expect(entry('Übungsstunden').tabIndex).toBe(0)
+    expect(entry('Serie 2.pdf').tabIndex).toBe(-1)
+    fireEvent.click(entry('Serie 2.pdf'))
+    await settle()
+    fireEvent.keyDown(entry('Serie 2.pdf'), { key: 'ArrowDown' })
+    await settle()
+    expect(chosen()).toEqual(['Serie 10.pdf'])
+    expect(document.activeElement).toBe(entry('Serie 10.pdf'))
+    expect(entry('Serie 10.pdf').tabIndex).toBe(0)
+    fireEvent.keyDown(entry('Serie 10.pdf'), { key: 'ArrowDown' })
+    await settle()
+    expect(chosen()).toEqual(['Serie 10.pdf'])
+    fireEvent.keyDown(entry('Serie 10.pdf'), { key: 'Home' })
+    await settle()
+    expect(chosen()).toEqual(['Übungsstunden'])
+    fireEvent.keyDown(entry('Übungsstunden'), { key: 'End' })
+    await settle()
+    expect(chosen()).toEqual(['Serie 10.pdf'])
+    fireEvent.keyDown(entry('Serie 10.pdf'), { key: 'ArrowUp' })
+    await settle()
+    expect(chosen()).toEqual(['Serie 2.pdf'])
+    fireEvent.keyDown(entry('Serie 2.pdf'), { key: 'Escape' })
+    await settle()
+    expect(chosen()).toEqual([])
+    expect(ownData).not.toHaveBeenCalled()
+    // Enter on a folder opens it, and the new folder starts without a selection.
+    fireEvent.click(entry('Serie 2.pdf'))
+    fireEvent.keyDown(entry('Serie 2.pdf'), { key: 'ArrowUp' })
+    await settle()
+    fireEvent.keyDown(entry('Übungsstunden'), { key: 'Enter' })
+    await settle()
+    expect(chosen()).toEqual([])
+    expect(entry('Übungsstunden/Lektion 01.pdf')).toBeTruthy()
+  })
+
+  it('previews the selected file in Properties with Valley\'s own viewer, after the selection rests', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const { api, views, container, calls } = harness('page', { polyboxLinks: [{ name: 'Analysis I', url: SHARE }] }, 'polybox:AbCdEf1234567')
+      const panel = render(api.React.createElement(views.PolyboxInfo, { instanceId: 'polybox:AbCdEf1234567' }))
+      await settle()
+      expect(panel.container.querySelector('[data-info="subject"]')?.textContent).toContain('Analysis I')
+      fireEvent.click(container.querySelector('[data-path="Serie 2.pdf"]')!)
+      fireEvent.keyDown(container.querySelector('[data-path="Serie 2.pdf"]')!, { key: 'ArrowDown' })
+      await settle()
+      // Moving on before the selection rests fetches nothing for the entry left behind.
+      expect(panel.container.querySelector('[aria-label="Loading the preview…"]')).toBeTruthy()
+      expect(calls.filter(([name]) => name === 'polybox.keep')).toEqual([])
+      await act(async () => { vi.advanceTimersByTime(250) })
+      await settle()
+      expect(calls.filter(([name]) => name === 'polybox.keep')).toEqual([['polybox.keep', { token: 'AbCdEf1234567', path: 'Serie 10.pdf', size: 362419, modified: '2026-11-26T14:55:14.000Z' }]])
+      const box = panel.container.querySelector('.pbx-preview')!
+      expect(box.getAttribute('data-plugin-widget-layout')).toBe('fill')
+      expect(box.querySelector('[data-own-data-preview]')?.getAttribute('data-own-data-preview')).toBe('polybox/AbCdEf1234567/Serie 10.pdf')
+      expect([...panel.container.querySelectorAll('.props-info-row')].map(row => row.getAttribute('data-info'))).toEqual(['name', 'kind', 'size', 'created', 'modified', 'folder'])
+      expect(panel.container.querySelector('[data-info="kind"] dd')?.textContent).toBe('PDF')
+      expect(panel.container.querySelector('[data-info="size"] dd')?.textContent).toBe('362 KB')
+      // A folder shows its facts without a preview; clearing the selection brings back the subject's.
+      fireEvent.keyDown(container.querySelector('[data-path="Serie 10.pdf"]')!, { key: 'Home' })
+      await settle()
+      expect(panel.container.querySelector('.pbx-preview')).toBeNull()
+      expect(panel.container.querySelector('[data-info="kind"] dd')?.textContent).toBe('Folder')
+      fireEvent.keyDown(container.querySelector('[data-path="Übungsstunden"]')!, { key: 'Escape' })
+      await settle()
+      expect(panel.container.querySelector('[data-info="subject"]')).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('asks before previewing a file above 100 MB', async () => {
+    const big: PolyboxFile = { name: 'Lecture.mp4', path: 'Lecture.mp4', isFolder: false, size: 250_000_000, modified: '2026-11-26T14:55:14.000Z', type: 'video/mp4', url: dav('Lecture.mp4') }
+    const { api, views, container, calls } = harness('page', { polyboxLinks: [{ name: 'Analysis I', url: SHARE, sync: true }] }, 'polybox:AbCdEf1234567', undefined, { offline: true, saved: { '': [big] } })
+    const panel = render(api.React.createElement(views.PolyboxInfo, { instanceId: 'polybox:AbCdEf1234567' }))
+    await settle()
+    fireEvent.click(container.querySelector('[data-path="Lecture.mp4"]')!)
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 260)) })
+    expect(calls.some(([name]) => name === 'polybox.keep')).toBe(false)
+    const load = panel.getByRole('button', { name: 'Load preview (250 MB)' })
+    fireEvent.click(load)
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 260)) })
+    await settle()
+    expect(calls.filter(([name]) => name === 'polybox.keep').map(([, input]) => input.path)).toEqual(['Lecture.mp4'])
+    expect(panel.container.querySelector('[data-own-data-preview]')?.getAttribute('data-own-data-preview')).toBe('polybox/AbCdEf1234567/Lecture.mp4')
   })
 
   it('steps back and forward through the folders with the host\'s back and forward', async () => {
@@ -468,10 +583,10 @@ describe('Polybox download and sync', () => {
     // Said once, by the listing; the tick stays, since the files are there.
     expect([...container.querySelectorAll('.poly-note')].map(note => note.textContent)).toEqual(['Polybox could not be read. Check the connection; right after a Valley update, restart Valley.'])
     expect(button(container).className).not.toContain('error')
-    fireEvent.click(container.querySelector('[data-path="Serie 2.pdf"]')!)
+    fireEvent.doubleClick(container.querySelector('[data-path="Serie 2.pdf"]')!)
     await settle()
-    expect(ownData).toHaveBeenLastCalledWith('polybox/AbCdEf1234567/Serie 2.pdf', { newTab: false, title: 'Serie 2.pdf', link: { instanceId: 'polybox:AbCdEf1234567', state: { page: 'polybox:AbCdEf1234567', folder: '', file: 'Serie 2.pdf' } } })
-    await pages.openFile('AbCdEf1234567', 'Übungsstunden/Lektion 01.pdf')
+    expect(ownData).toHaveBeenLastCalledWith('polybox/AbCdEf1234567/Serie 2.pdf', { newTab: false, title: 'Serie 2.pdf', link: { instanceId: 'polybox:AbCdEf1234567', state: { page: 'polybox:AbCdEf1234567', folder: '', file: 'Serie 2.pdf' } }, crumbs: [{ label: 'Analysis I', link: { instanceId: 'polybox:AbCdEf1234567', state: { page: 'polybox:AbCdEf1234567', folder: '' } } }] })
+    await act(() => pages.openFile('AbCdEf1234567', 'Übungsstunden/Lektion 01.pdf'))
     expect(ownData).toHaveBeenLastCalledWith('polybox/AbCdEf1234567/Übungsstunden/Lektion 01.pdf', expect.objectContaining({ newTab: false, title: 'Lektion 01.pdf' }))
     expect(asked(calls, 'polybox.keep').at(-1)).toHaveProperty('size')
     fireEvent.click(container.querySelector('[data-path="Übungsstunden"]')!)

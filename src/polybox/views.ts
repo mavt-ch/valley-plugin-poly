@@ -116,6 +116,10 @@ export const POLYBOX_CSS = `
 .pbx-files > .poly-note { padding: 8px 12px; }
 .pbx-file, .pbx-columns { display: grid; grid-template-columns: 18px minmax(0, 1fr) var(--pbx-date-col, 128px) var(--pbx-date-col, 128px) 84px; align-items: center; gap: 12px; width: 100%; box-sizing: border-box; height: var(--app-bar-height); padding: 0 12px; border: 0; border-bottom: 1px solid var(--border-light); border-radius: 0; background: transparent; color: var(--text-color); font: inherit; text-align: left; cursor: pointer; transition: background-color 120ms ease-out; }
 .pbx-file:hover { background: color-mix(in srgb, var(--title-color) 5%, transparent); }
+/* The selected entry (4 Dec, on request: "one click I can preview the document in right-side property like in Finder"), drawn like the sidebar's open subject. */
+.pbx-entries { display: contents; }
+.pbx-file.selected, .pbx-tile.selected, .pbx-file.selected:hover, .pbx-tile.selected:hover { background: var(--accent-tint-bg); }
+.pbx-file.selected .pbx-file-name, .pbx-tile.selected .pbx-tile-name { color: var(--accent-color); }
 .pbx-file[aria-busy="true"] { cursor: progress; opacity: 0.6; }
 .pbx-file-icon { display: grid; place-items: center; color: var(--text-tertiary, var(--text-secondary)); }
 .pbx-file.folder .pbx-file-icon { color: var(--accent-color); }
@@ -152,6 +156,13 @@ export const POLYBOX_CSS = `
 .pbx-tile.folder .pbx-tile-name { color: var(--title-color); font-weight: 600; }
 .pbx-tile-meta { color: var(--text-tertiary, var(--text-secondary)); font-size: var(--smaller-font-size); font-variant-numeric: tabular-nums; white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .pbx-tile { transition: none; } }
+/* The quick look above the selected file's facts in Properties: Valley draws the file read-only into this box. */
+.pbx-preview { position: relative; height: 320px; margin: 4px 12px 8px; overflow: hidden; border: 1px solid var(--border-light); border-radius: var(--radius-m, 6px); background: var(--pane-bg, var(--background-color, transparent)); }
+.pbx-preview.wait { display: grid; place-items: center; border-style: dashed; }
+.pbx-preview-load { height: var(--search-field-height, 26px); padding: 0 12px; border: 1px solid var(--border-color, var(--border-light)); border-radius: var(--radius-sm, 4px); background: transparent; color: var(--text-color); font: inherit; font-size: var(--small-font-size); cursor: pointer; }
+.pbx-preview-load:hover { background: var(--hover-bg); }
+.pbx-preview-load:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
+.pbx-preview-note { padding: 0 16px; color: var(--text-secondary); font-size: var(--small-font-size); text-align: center; }
 .pbx-lock { display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 360px; margin: 48px auto 0; padding: 0 16px; text-align: center; }
 .pbx-lock-icon { display: grid; place-items: center; color: var(--text-tertiary, var(--text-secondary)); }
 .pbx-lock-icon svg { width: 28px; height: 28px; }
@@ -168,6 +179,9 @@ export const POLYBOX_CSS = `
 /** A downloaded subject is compared with Polybox when it is opened and the last time is this long ago, and this often while Polybox is shown. */
 const SYNC_STALE = 10 * 60_000
 const SYNC_EVERY = 15 * 60_000
+/** A selected file is fetched for its preview once the selection rests this long, and only below this size without asking. */
+const PREVIEW_DELAY = 200
+const PREVIEW_AUTO_BYTES = 100_000_000
 type Listing = { files: PolyboxFile[] | null; error: string; code: string; loading: boolean }
 type View = 'list' | 'grid'
 const viewOf = (value: unknown): View => value === 'grid' ? 'grid' : 'list'
@@ -598,6 +612,8 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
   const failures = new Map<string, string>()
   const shownListeners = new Set<() => void>()
   const controllers = new Map<string, NonNullable<ReturnType<PolyboxPages['controllerOf']>>>()
+  /** The entry selected on each subject's page (4 Dec): Properties previews it. A folder change clears it. */
+  const selection = new Map<string, string>()
   const shownChanged = () => { for (const listener of [...shownListeners]) listener() }
 
   /** A folder's entries; a downloaded subject shows its saved ones at once, and again when a download brought newer ones. */
@@ -685,7 +701,15 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
     const at = relPath.indexOf(own)
     if (at < 0) throw new Error('formatError')
     const page = subjectInstance(token)
-    const options = { newTab, title, link: { instanceId: page, state: { page, folder: folderOf(request.path), file: request.path } } }
+    const folder = folderOf(request.path)
+    const parts = folder ? folder.split('/') : []
+    const link = readLinks().find(row => shareToken(row.url) === token)
+    // The tab's path (4 Dec, on request: "the path on top is clickable"): the subject, then its folders, each opening its page there.
+    const crumbs = [
+      { label: link ? subjectName(link) : token, link: { instanceId: page, state: { page, folder: '' } } },
+      ...parts.map((part, index) => ({ label: part, link: { instanceId: page, state: { page, folder: parts.slice(0, index + 1).join('/') } } }))
+    ]
+    const options = { newTab, title, link: { instanceId: page, state: { page, folder, file: request.path } }, crumbs }
     const result = await api.files.openOwnData(relPath.slice(at + own.length), options)
     if (result.status === 'refused') throw new Error(refusals[result.reason] ?? 'serviceError')
   }
@@ -719,13 +743,20 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
       controllers.set(token, controller)
       if (previous?.canGoBack !== controller.canGoBack || previous.canGoForward !== controller.canGoForward) shownChanged()
     }
-    const keep = (next: { stack: string[]; index: number }) => { folders.set(token, next); setTrail(next); publish(next); shownChanged() }
+    const [selected, setSelected] = React.useState(() => selection.get(token) ?? '')
+    const select = (next: string) => { if (next) selection.set(token, next); else selection.delete(token); setSelected(next); shownChanged() }
+    const keep = (next: { stack: string[]; index: number }) => {
+      const before = folders.get(token) ?? trail
+      folders.set(token, next); setTrail(next); publish(next)
+      if (next.stack[next.index] !== before.stack[before.index]) { selection.delete(token); setSelected('') }
+      shownChanged()
+    }
     /** Opening a folder (or a crumb) is a new stop; stops ahead of the current one are dropped, as in a browser. */
     const setPath = (next: string) => { if (next !== path) keep({ stack: [...trail.stack.slice(0, trail.index + 1), next].slice(-100), index: Math.min(trail.index + 1, 99) }) }
     React.useEffect(() => { publish(trail) })
     React.useEffect(() => () => { navigation?.setController(null); controllers.delete(token) }, [])
     // A restored bookmark or link changes the trail from outside.
-    React.useEffect(() => { const follow = () => { const now = folders.get(token); if (now) setTrail(now) }; shownListeners.add(follow); return () => { shownListeners.delete(follow) } }, [token])
+    React.useEffect(() => { const follow = () => { const now = folders.get(token); if (now) setTrail(now); setSelected(selection.get(token) ?? '') }; shownListeners.add(follow); return () => { shownListeners.delete(follow) } }, [token])
     const [revision, setRevision] = React.useState(0)
     useSyncs()
     const synced = link?.sync === true
@@ -758,7 +789,28 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
       } catch (error) { setOpenError(problem(error)) }
       finally { setOpening(current => current === file.path ? '' : current) }
     }
-    const open = (file: PolyboxFile, event: MouseEvent) => { if (file.isFolder) setPath(file.path); else void act(file, api.ui.hasModKey(event) ? 'tab' : 'valley') }
+    /** A folder opens in place; a file is selected for the preview in Properties (⌘-click opens it in a new tab), a double click or Enter opens it. */
+    const open = (file: PolyboxFile, event: MouseEvent | KeyboardEvent) => { if (file.isFolder) setPath(file.path); else void act(file, api.ui.hasModKey(event as MouseEvent) ? 'tab' : 'valley') }
+    const click = (file: PolyboxFile, event: MouseEvent) => { if (file.isFolder || api.ui.hasModKey(event)) open(file, event); else select(file.path) }
+    const entriesRef = React.useRef<HTMLDivElement | null>(null)
+    const focusEntry = (target: string) => { for (const element of entriesRef.current?.querySelectorAll<HTMLElement>('[data-path]') ?? []) if (element.dataset.path === target) { element.focus(); return } }
+    /** Up and Down (and Left and Right in the grid), Home and End move the selection as in Finder; Enter opens, Escape clears. */
+    const onKey = (file: PolyboxFile, event: KeyboardEvent) => {
+      if (!files?.length) return
+      if (event.key === 'Enter') { event.preventDefault(); open(file, event); return }
+      if (event.key === 'Escape') { if (selected) { event.preventDefault(); select('') } return }
+      const at = files.findIndex(entry => entry.path === file.path)
+      const grid = entriesRef.current?.parentElement
+      const columns = view === 'grid' && grid ? Math.max(1, getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length) : 1
+      const step = event.key === 'ArrowDown' ? columns : event.key === 'ArrowUp' ? -columns
+        : view === 'grid' && event.key === 'ArrowRight' ? 1 : view === 'grid' && event.key === 'ArrowLeft' ? -1
+        : event.key === 'Home' ? -at : event.key === 'End' ? files.length - 1 - at : 0
+      if (!step || event.altKey || event.metaKey || event.ctrlKey) return
+      event.preventDefault()
+      const next = files[Math.min(files.length - 1, Math.max(0, at + step))]
+      select(next.path)
+      focusEntry(next.path)
+    }
     const menu = async (event: MouseEvent, file: PolyboxFile) => {
       event.preventDefault()
       const items = file.isFolder
@@ -785,26 +837,30 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
       setRevision(value => value + 1)
       if (isSynced(token)) runSync(token)
     }
-    const fileProps = (file: PolyboxFile, className: string) => ({
-      key: file.path, type: 'button', className: `${className}${file.isFolder ? ' folder' : ''}`, 'data-path': file.path,
-      title: file.isFolder ? fill(t('polybox.openFolder'), { name: file.name }) : fill(t('polybox.openFile'), { name: file.name }),
-      'aria-busy': opening === file.path || undefined, disabled: opening === file.path,
-      onClick: (event: MouseEvent) => open(file, event),
+    const shownSelected = files?.some(file => file.path === selected) ? selected : ''
+    const fileProps = (file: PolyboxFile, className: string, index: number) => ({
+      key: file.path, type: 'button', role: 'option', className: `${className}${file.isFolder ? ' folder' : ''}${file.path === shownSelected ? ' selected' : ''}`, 'data-path': file.path,
+      title: file.isFolder ? fill(t('polybox.openFolder'), { name: file.name }) : fill(t('polybox.selectFile'), { name: file.name }),
+      'aria-selected': file.path === shownSelected, tabIndex: file.path === shownSelected || !shownSelected && index === 0 ? 0 : -1,
+      'aria-busy': opening === file.path || undefined, 'aria-disabled': opening === file.path || undefined,
+      onClick: (event: MouseEvent) => { if (opening !== file.path) click(file, event) },
+      onDoubleClick: (event: MouseEvent) => { if (!file.isFolder && opening !== file.path) open(file, event) },
+      onKeyDown: (event: KeyboardEvent) => onKey(file, event),
       onAuxClick: (event: MouseEvent) => { if (event.button === 1 && !file.isFolder) { event.preventDefault(); void act(file, 'tab') } },
       onContextMenu: (event: MouseEvent) => void menu(event, file)
     })
     /** The entries; a download's progress redraws the page around them, not them. */
-    const rows = React.useMemo(() => !files ? null : h(React.Fragment, null, files.map(file => view === 'grid'
-      ? h('button', fileProps(file, 'pbx-tile'),
+    const rows = React.useMemo(() => !files ? null : h('div', { ref: entriesRef, className: 'pbx-entries', role: 'listbox', 'aria-label': t('polybox.entries') }, files.map((file, index) => view === 'grid'
+      ? h('button', fileProps(file, 'pbx-tile', index),
         h('span', { className: 'pbx-tile-icon' }, h(FaIcon, { glyph: fileGlyph(file) })),
         h('span', { className: 'pbx-tile-name' }, file.name),
         h('span', { className: 'pbx-tile-meta' }, file.isFolder ? formatDate(file.modified, locale) : formatSize(file.size, locale)))
-      : h('button', fileProps(file, 'pbx-file'),
+      : h('button', fileProps(file, 'pbx-file', index),
         h('span', { className: 'pbx-file-icon' }, h(Icon, { shapes: fileIcon(file) })),
         h('span', { className: 'pbx-file-name' }, file.name),
         h('span', { className: 'pbx-file-date created' }, formatDate(file.created, locale)),
         h('span', { className: 'pbx-file-date modified' }, formatDate(file.modified, locale)),
-        h('span', { className: 'pbx-file-size' }, file.isFolder ? '' : formatSize(file.size, locale))))), [files, view, locale, opening, trail, navigation])
+        h('span', { className: 'pbx-file-size' }, file.isFolder ? '' : formatSize(file.size, locale))))), [files, view, locale, opening, trail, navigation, shownSelected])
     const body = locked && !files ? h(PasswordForm, { token, stale: listing.code === 'polyboxWrongPassword', onUnlocked: unlocked })
       : listing.error && !files ? h('div', { className: 'poly-note error', role: 'alert' }, listing.error)
       : !files ? (listing.loading ? (view === 'grid' ? skeleton.tiles(t('polybox.loading'), 12) : skeleton.files(t('polybox.loading'), 10)) : h('div', { className: 'poly-note' }, t('polybox.folderEmpty')))
@@ -892,6 +948,8 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
     const key = `${token}:${path}`
     const files = listings.get(key)
     if (!files && !failures.has(key)) return info.loading(t('polybox.loading'))
+    const chosen = files?.find(file => file.path === selection.get(token))
+    if (chosen) return h(EntryInfo, { key: chosen.path, token, file: chosen })
     const locale = api.ui.language() || 'en'
     const own = (files ?? []).filter(file => !file.isFolder)
     const modified = (files ?? []).flatMap(file => file.modified ? [file.modified] : []).sort().at(-1)
@@ -909,6 +967,52 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
     ])
   }
 
+  type Preview = { state: 'off' } | { state: 'wait' } | { state: 'large' } | { state: 'shown'; path: string } | { state: 'failed'; error: string }
+  /**
+   * The selected entry of a subject's page (4 Dec, on request: "like in file preview in mac finder"): a file is kept in
+   * Polybox's data folder once the selection rests and Valley draws it read-only with its own viewers
+   * (`api.ui.OwnDataPreview`, SDK 8.14, only for Poly's own data folder); above 100 MB it waits for Load preview. Then its facts.
+   */
+  function EntryInfo({ token, file }: { token: string; file: PolyboxFile }): Node {
+    const Preview = (api.ui as { OwnDataPreview?: ValleyPluginApi['ui']['OwnDataPreview'] }).OwnDataPreview
+    const large = !file.isFolder && (file.size ?? 0) > PREVIEW_AUTO_BYTES
+    const [asked, setAsked] = React.useState(false)
+    const [preview, setPreview] = React.useState<Preview>(() => file.isFolder || !Preview ? { state: 'off' } : large ? { state: 'large' } : { state: 'wait' })
+    React.useEffect(() => {
+      if (file.isFolder || !Preview || large && !asked) return
+      let live = true
+      setPreview({ state: 'wait' })
+      const timer = setTimeout(() => {
+        const request = { token, path: file.path, ...(file.size === undefined ? {} : { size: file.size }), ...(file.modified ? { modified: file.modified } : {}) }
+        api.backend.call<string>('polybox.keep', request).then(relPath => {
+          const own = `plugins/data/${api.pluginId}/`
+          const at = relPath.indexOf(own)
+          if (!live) return
+          setPreview(at < 0 ? { state: 'failed', error: problem(new Error('formatError')) } : { state: 'shown', path: relPath.slice(at + own.length) })
+        }, error => { if (live) setPreview({ state: 'failed', error: problem(error) }) })
+      }, PREVIEW_DELAY)
+      return () => { live = false; clearTimeout(timer) }
+    }, [token, file.path, file.size, file.modified, asked])
+    const locale = api.ui.language() || 'en'
+    const inside = file.isFolder ? listings.get(`${token}:${file.path}`) : undefined
+    const kind = file.isFolder ? t('polybox.kind.folder') : (file.name.includes('.') ? file.name.slice(file.name.lastIndexOf('.') + 1).toUpperCase() : '') || file.type || t('polybox.kind.file')
+    const box = preview.state === 'shown' && Preview
+      ? h('div', { className: 'pbx-preview', 'data-plugin-widget-layout': 'fill' }, h(Preview, { path: preview.path, title: file.name }))
+      : preview.state === 'wait' ? h('div', { className: 'pbx-preview wait poly-skel-in', role: 'status', 'aria-label': t('polybox.preview.loading') })
+      : preview.state === 'large' ? h('div', { className: 'pbx-preview wait' }, h('button', { type: 'button', className: 'pbx-preview-load', onClick: () => setAsked(true) }, fill(t('polybox.preview.load'), { size: formatSize(file.size, locale) })))
+      : preview.state === 'failed' ? h('div', { className: 'pbx-preview wait' }, h('p', { className: 'pbx-preview-note', role: 'alert' }, preview.error))
+      : null
+    return h(React.Fragment, null, box, info.rows([
+      ['name', t('polybox.column.name'), file.name],
+      ['kind', t('polybox.kind'), kind],
+      ['size', t('polybox.column.size'), file.isFolder ? null : formatSize(file.size, locale)],
+      ['items', t('polybox.items'), inside ? String(inside.length) : null],
+      ['created', t('polybox.column.created'), formatDate(file.created, locale)],
+      ['modified', t('polybox.column.modified'), formatDate(file.modified, locale)],
+      ['folder', t('info.folder'), `/${folderOf(file.path)}`]
+    ]))
+  }
+
   function PolyboxInfo({ instanceId }: { instanceId?: string }): Node {
     const links = useLinks()
     const token = subjectOf(instanceId)
@@ -922,6 +1026,7 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
       const trail = folders.get(token) ?? { stack: [''], index: 0 }
       if (trail.stack[trail.index] === path) return
       folders.set(token, { stack: [...trail.stack.slice(0, trail.index + 1), path].slice(-100), index: Math.min(trail.index + 1, 99) })
+      selection.delete(token)
       shownChanged()
     },
     // What is known of the file (the page's listing, else the subject's downloaded one) lets a kept file open offline.
@@ -929,6 +1034,7 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
       const folder = folderOf(path)
       const files = listings.get(`${token}:${folder}`) ?? await api.backend.call<PolyboxFile[] | null>('polybox.saved', { token, path: folder }).catch(() => null)
       const file = files?.find(entry => entry.path === path && !entry.isFolder)
+      selection.set(token, path); shownChanged()
       await openKept(token, { token, path, ...(file?.size === undefined ? {} : { size: file.size }), ...(file?.modified ? { modified: file.modified } : {}) }, path.slice(path.lastIndexOf('/') + 1), false)
     },
     controllerOf: token => controllers.get(token)
