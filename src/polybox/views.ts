@@ -791,7 +791,13 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
     }
     /** A folder opens in place; a file is selected for the preview in Properties (⌘-click opens it in a new tab), a double click or Enter opens it. */
     const open = (file: PolyboxFile, event: MouseEvent | KeyboardEvent) => { if (file.isFolder) setPath(file.path); else void act(file, api.ui.hasModKey(event as MouseEvent) ? 'tab' : 'valley') }
-    const click = (file: PolyboxFile, event: MouseEvent) => { if (file.isFolder || api.ui.hasModKey(event)) open(file, event); else select(file.path) }
+    // A click on a file also brings up Properties on Poly's Info tab, where its quick look is (4 Dec, on request: "when i click on it open the right-sidebar automatically").
+    const reveal = () => {
+      const page = instanceId ?? subjectInstance(token)
+      // Without Poly's Info tab registered (it is, once Poly has started) Properties still opens, on its own first tab.
+      try { api.workspace.showProperties(page, { segmentId: 'poly.info' }) } catch { api.workspace.showProperties(page) }
+    }
+    const click = (file: PolyboxFile, event: MouseEvent) => { if (file.isFolder || api.ui.hasModKey(event)) open(file, event); else { select(file.path); reveal() } }
     const entriesRef = React.useRef<HTMLDivElement | null>(null)
     const focusEntry = (target: string) => { for (const element of entriesRef.current?.querySelectorAll<HTMLElement>('[data-path]') ?? []) if (element.dataset.path === target) { element.focus(); return } }
     /** Up and Down (and Left and Right in the grid), Home and End move the selection as in Finder; Enter opens, Escape clears. */

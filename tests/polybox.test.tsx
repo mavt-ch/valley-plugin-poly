@@ -234,7 +234,7 @@ describe('Polybox page', () => {
   })
 
   it('moves the selection with the arrow keys, Home and End, clears it with Escape and on a folder change', async () => {
-    const { container, ownData } = harness('page', { polyboxLinks: [{ name: 'Analysis I', url: SHARE }] }, 'polybox:AbCdEf1234567')
+    const { container, ownData, api } = harness('page', { polyboxLinks: [{ name: 'Analysis I', url: SHARE }] }, 'polybox:AbCdEf1234567')
     await settle()
     const chosen = () => [...container.querySelectorAll('[aria-selected="true"]')].map(element => element.getAttribute('data-path'))
     const entry = (path: string) => container.querySelector(`[data-path="${path}"]`) as HTMLElement
@@ -244,9 +244,14 @@ describe('Polybox page', () => {
     expect(entry('Serie 2.pdf').tabIndex).toBe(-1)
     fireEvent.click(entry('Serie 2.pdf'))
     await settle()
+    // A click on a file brings up Properties on Poly's Info tab; arrows move without asking again.
+    expect(api.workspace.showProperties).toHaveBeenCalledWith('polybox:AbCdEf1234567', { segmentId: 'poly.info' })
+    expect(vi.mocked(api.workspace.showProperties).mock.calls.at(-1)).toEqual(['polybox:AbCdEf1234567'])
+    const asked = vi.mocked(api.workspace.showProperties).mock.calls.length
     fireEvent.keyDown(entry('Serie 2.pdf'), { key: 'ArrowDown' })
     await settle()
     expect(chosen()).toEqual(['Serie 10.pdf'])
+    expect(api.workspace.showProperties).toHaveBeenCalledTimes(asked)
     expect(document.activeElement).toBe(entry('Serie 10.pdf'))
     expect(entry('Serie 10.pdf').tabIndex).toBe(0)
     fireEvent.keyDown(entry('Serie 10.pdf'), { key: 'ArrowDown' })
