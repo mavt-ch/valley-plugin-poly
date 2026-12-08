@@ -368,5 +368,12 @@
   "info.files": "Fichiers",
   "info.share": "Lien de partage",
   "info.sync": "Synchronisation",
-  "info.synced": "Dernière synchronisation"
+  "info.synced": "Dernière synchronisation",
+  "settings.sidebar.title": "Afficher dans la barre latérale",
+  "settings.sidebar.description": "Affiche l'icône de cette fonction dans la rangée d'onglets de la barre latérale. Une fonction reste toujours affichée.",
+  "settings.diet.title": "Régime",
+  "settings.diet.description": "Affiche uniquement les menus végétaliens, ou végétariens et végétaliens, dans les compteurs de la liste des lieux et sur la page.",
+  "settings.diet.none": "Aucun",
+  "settings.hiddenTabs.title": "Onglets masqués de la barre latérale",
+  "settings.hiddenTabs.description": "Les fonctions dont la rangée d'onglets de la barre latérale omet l'icône ; au moins une reste affichée."
 }

@@ -204,6 +204,30 @@
         }
       },
       {
+        "key": "hiddenTabs",
+        "label": "Hidden sidebar tabs",
+        "labelKey": "settings.hiddenTabs.title",
+        "type": "custom",
+        "settingsVisible": false,
+        "default": [],
+        "description": "The features whose icon the sidebar's tab row leaves out; at least one stays shown.",
+        "descriptionKey": "settings.hiddenTabs.description",
+        "schema": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "string",
+            "enum": [
+              "elink",
+              "menu",
+              "campus",
+              "news",
+              "polybox"
+            ]
+          }
+        }
+      },
+      {
         "key": "elinkDate",
         "label": "eLink day",
         "labelKey": "elink.settings.date.title",
@@ -582,6 +606,7 @@
       }
     ]
   },
+  "settingsView": "poly.settings",
   "permissions": {
     "network": {
       "hosts": [

@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ComponentType } from 'react'
 import { createMockValleyApi } from '@valley/plugin-testkit'
-import { moveTab, registerPolyViews, tabOrderOf } from '../src/views'
+import { hiddenTabsOf, mergeTabOrder, moveTab, registerPolyViews, tabOrderOf } from '../src/views'
+import { registerSettings } from '../src/settings'
 import { initRuntime } from '../src/city/runtime'
 import { parseEthFacilities, parseEthWeek, parseUzhOutlet, parseUzhOutlets, parseUzhWeek, ethCampus, uzhLocation, today, mondayOf } from '../src/model'
 import { DISH_IMAGE, ETH_FACILITIES, ETH_ROTAS, ETH_ROTAS_DE, UZH_LUNCH, UZH_ORG, UZH_OUTLET } from './fixtures'
@@ -71,6 +72,7 @@ function harness(settings: Record<string, unknown> = {}, view = 'poly.panel', pr
   initRuntime(api)
   resetCampus()
   const { Info } = registerPolyViews(api, { t })
+  registerSettings(api, t)
   const { container } = render(api.React.createElement(views.get(view)!, props))
   return { api, Info, calls, settings, open, openMainTab, setTitle, menu, container, setMod: (value: boolean) => { mod = value } }
 }
@@ -554,6 +556,23 @@ describe('campus map tab', () => {
     expect(moveTab(['elink', 'menu', 'campus'], 'elink', 9)).toEqual(['menu', 'campus', 'elink'])
   })
 
+  it('leaves hidden features out of the tab row, shows the first shown one instead and keeps their place in the order', async () => {
+    const order = (container: HTMLElement) => [...container.querySelectorAll('.poly-tab')].map(tab => tab.getAttribute('data-mode'))
+    const { settings, container } = harness({ mode: 'news', hiddenTabs: ['news', 'polybox', 'x'] })
+    await settle()
+    expect(order(container)).toEqual(['elink', 'menu', 'campus'])
+    expect(container.querySelector('.panel-title')?.textContent).toBe('eLink')
+    fireEvent.keyDown(tabOf(container, 'elink'), { key: 'End' })
+    await settle()
+    expect(settings.mode).toBe('campus')
+    fireEvent.keyDown(tabOf(container, 'campus'), { key: 'ArrowLeft', altKey: true })
+    await settle()
+    expect(settings.tabOrder).toEqual(['elink', 'campus', 'menu', 'news', 'polybox'])
+    expect(mergeTabOrder(['news', 'elink', 'menu', 'polybox', 'campus'], ['campus', 'elink', 'menu'])).toEqual(['news', 'campus', 'elink', 'polybox', 'menu'])
+    // Hiding every feature shows them all.
+    expect(hiddenTabsOf(['elink', 'menu', 'campus', 'news', 'polybox'])).toEqual([])
+  })
+
   it('reads 2.0.0\'s city tab as the campus map and saves it under its new name', async () => {
     const { settings, container } = harness({ mode: 'city' })
     await settle()
@@ -688,6 +707,59 @@ describe('campus map tab', () => {
     await settle()
     expect(container.querySelector('.poly-campus-page')).toBeNull()
     expect(container.querySelector('.poly-page')).not.toBeNull()
+  })
+})
+
+describe('settings', () => {
+  const sections = (container: HTMLElement) => [...container.querySelectorAll('section.settings-section')]
+  const titles = (section: Element) => [...section.querySelectorAll('.settings-toggle-title')].map(title => title.textContent)
+  const sidebarSwitch = (container: HTMLElement, mode: string) => container.querySelector(`.poly-settings-${mode} [role="switch"]`) as HTMLInputElement
+
+  it('groups the settings by feature, each opening with its sidebar switch, the menu plan with prices, diet and allergens', async () => {
+    const { container } = harness({}, 'poly.settings')
+    await settle()
+    expect(sections(container).map(section => section.querySelector('h4')?.textContent)).toEqual(['Menu plan', 'Campus map', 'eLink', 'Polybox', 'ETH News'])
+    expect(titles(sections(container)[0])).toEqual(['Show in sidebar', 'Prices shown', 'Diet', 'Only gluten-free', 'Only lactose-free'])
+    for (const section of sections(container).slice(1)) expect(titles(section)).toEqual(['Show in sidebar'])
+    expect(container.textContent).not.toContain('Ground')
+    expect(sidebarSwitch(container, 'campus').checked).toBe(true)
+  })
+
+  it('hides a feature from the sidebar, moves the sidebar off it and never hides the last one', async () => {
+    const { settings, container } = harness({ mode: 'campus', hiddenTabs: ['news'] }, 'poly.settings')
+    await settle()
+    expect(sidebarSwitch(container, 'news').checked).toBe(false)
+    fireEvent.click(sidebarSwitch(container, 'campus'))
+    await settle()
+    expect(settings.hiddenTabs).toEqual(['news', 'campus'])
+    expect(settings.mode).toBe('elink')
+    fireEvent.click(sidebarSwitch(container, 'news'))
+    await settle()
+    expect(settings.hiddenTabs).toEqual(['campus'])
+    cleanup()
+    const last = harness({ hiddenTabs: ['elink', 'campus', 'news', 'polybox'] }, 'poly.settings')
+    await settle()
+    expect(sidebarSwitch(last.container, 'menu').disabled).toBe(true)
+    expect(sidebarSwitch(last.container, 'polybox').disabled).toBe(false)
+  })
+
+  it('picks one diet of vegan, vegetarian or none, and the prices and allergens', async () => {
+    const { settings, container } = harness({ onlyVegetarian: true }, 'poly.settings')
+    await settle()
+    const diet = (label: string) => screen.getByRole('group', { name: 'Diet' }).querySelector(`button:nth-child(${['Vegan', 'Vegetarian', 'None'].indexOf(label) + 1})`) as HTMLElement
+    expect(diet('Vegetarian').textContent).toBe('Vegetarian')
+    expect(diet('Vegetarian').getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(diet('Vegan'))
+    await settle()
+    expect([settings.onlyVegan, settings.onlyVegetarian]).toEqual([true, false])
+    fireEvent.click(diet('None'))
+    await settle()
+    expect([settings.onlyVegan, settings.onlyVegetarian]).toEqual([false, false])
+    fireEvent.change(screen.getByRole('combobox', { name: 'Prices shown' }), { target: { value: 'students' } })
+    fireEvent.click(screen.getByRole('switch', { name: 'Only lactose-free' }))
+    await settle()
+    expect(settings.prices).toBe('students')
+    expect(settings.onlyLactoseFree).toBe(true)
   })
 })
 

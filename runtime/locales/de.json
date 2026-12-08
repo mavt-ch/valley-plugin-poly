@@ -368,5 +368,12 @@
   "info.files": "Dateien",
   "info.share": "Freigabelink",
   "info.sync": "Synchronisierung",
-  "info.synced": "Zuletzt synchronisiert"
+  "info.synced": "Zuletzt synchronisiert",
+  "settings.sidebar.title": "In der Seitenleiste zeigen",
+  "settings.sidebar.description": "Das Symbol dieser Funktion in der Tab-Leiste der Seitenleiste zeigen. Eine Funktion bleibt immer sichtbar.",
+  "settings.diet.title": "Ernährung",
+  "settings.diet.description": "Nur vegane oder nur vegetarische und vegane Menüs zeigen, in den Zählern der Ortsliste und auf der Seite.",
+  "settings.diet.none": "Keine",
+  "settings.hiddenTabs.title": "Ausgeblendete Seitenleisten-Tabs",
+  "settings.hiddenTabs.description": "Die Funktionen, deren Symbol die Tab-Leiste der Seitenleiste auslässt; mindestens eine bleibt sichtbar."
 }

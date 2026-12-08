@@ -2,7 +2,7 @@ import { METADATA_PANEL_SEGMENT_V1, type ValleyPluginApi } from '@valley/plugin-
 import { React, skeletons } from '../city/runtime'
 import { campusText } from '../city/localization'
 import { CityProperties } from '../city/Panel'
-import { modeOf } from '../views'
+import { sidebarModeOf } from '../views'
 import { loadLevels, readSelection, useCampus, useSelection } from './store'
 import { addressOf } from './data'
 import { ROOM_COLORS } from './Page'
@@ -75,7 +75,7 @@ export function registerCampusProperties(api: ValleyPluginApi): () => void {
   const offs = new Map<string, () => void>()
   const sync = () => {
     const settings = api.settings.get()
-    const campus = modeOf(settings.mode) === 'campus'
+    const campus = sidebarModeOf(settings) === 'campus'
     const in3d = readSelection(settings).view === '3d'
     for (const { shown, segment } of segments) {
       const off = offs.get(segment.id)

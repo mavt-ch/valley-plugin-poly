@@ -368,5 +368,12 @@
   "info.files": "Files",
   "info.share": "Share link",
   "info.sync": "Sync",
-  "info.synced": "Last synced"
+  "info.synced": "Last synced",
+  "settings.sidebar.title": "Show in sidebar",
+  "settings.sidebar.description": "Show this feature's icon in the sidebar's tab row. One feature always stays shown.",
+  "settings.diet.title": "Diet",
+  "settings.diet.description": "Show only vegan or only vegetarian and vegan menus, in the place list counts and on the page.",
+  "settings.diet.none": "None",
+  "settings.hiddenTabs.title": "Hidden sidebar tabs",
+  "settings.hiddenTabs.description": "The features whose icon the sidebar's tab row leaves out; at least one stays shown."
 }

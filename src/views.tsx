@@ -208,7 +208,25 @@ export function moveTab(order: readonly Mode[], mode: Mode, index: number): Mode
   rest.splice(Math.max(0, Math.min(index, rest.length)), 0, mode)
   return rest
 }
+/** The features hidden from the sidebar's tab row (Settings → Poly); at least one always stays shown. */
+export function hiddenTabsOf(value: unknown): Mode[] {
+  const hidden = [...new Set(Array.isArray(value) ? value.filter((item): item is Mode => MODES.includes(item as Mode)) : [])]
+  return hidden.length < MODES.length ? hidden : []
+}
+/** The tabs the sidebar shows, in the user's order. */
+export const shownTabs = (order: readonly Mode[], hidden: readonly Mode[]): Mode[] => order.filter(mode => !hidden.includes(mode))
+/** The full order with the shown tabs in `shown`'s order; hidden tabs keep their places. */
+export function mergeTabOrder(order: readonly Mode[], shown: readonly Mode[]): Mode[] {
+  const next = [...shown]
+  return order.map(mode => shown.includes(mode) ? next.shift() ?? mode : mode)
+}
 export const modeOf = (value: unknown): Mode => value === 'elink' || value === 'news' || value === 'polybox' ? value : value === 'campus' || value === 'city' ? 'campus' : 'menu'
+/** The feature the sidebar shows: the saved one, or the first shown tab while the saved one is hidden. */
+export function sidebarModeOf(settings: Record<string, unknown>): Mode {
+  const tabs = shownTabs(tabOrderOf(settings.tabOrder), hiddenTabsOf(settings.hiddenTabs))
+  const mode = modeOf(settings.mode)
+  return tabs.includes(mode) ? mode : tabs[0]
+}
 const STAR: Shapes = ['M12 3.6l2.6 5.25 5.8.85-4.2 4.1 1 5.8L12 16.85 6.8 19.6l1-5.8-4.2-4.1 5.8-.85z']
 /** The tags of row 2: Favorites first (shown once a place is starred), then the campuses. */
 type Tag = 'favorites' | Campus
@@ -247,11 +265,13 @@ export function registerPolyViews(api: ValleyPluginApi, { t }: { t: (key: string
   function usePreferences() {
     return useSettings(() => {
       const settings = api.settings.get()
+      const tabOrder = tabOrderOf(settings.tabOrder)
       return {
         language: sourceLanguage(api.ui.language()),
         locale: api.ui.language() || 'en',
-        mode: modeOf(settings.mode),
-        tabOrder: tabOrderOf(settings.tabOrder),
+        mode: sidebarModeOf(settings),
+        tabOrder,
+        tabs: shownTabs(tabOrder, hiddenTabsOf(settings.hiddenTabs)),
         campus: (TAGS.includes(settings.campus as Tag) ? settings.campus : 'hoengg') as Tag,
         favorites: strings(settings.favorites),
         prices: (PRICE_CHOICES.includes(settings.prices as PriceShown) ? settings.prices : 'all') as PriceShown,
@@ -570,8 +590,11 @@ export function registerPolyViews(api: ValleyPluginApi, { t }: { t: (key: string
   function Tabs({ preferences }: { preferences: Preferences }): Node {
     const [drag, setDrag] = React.useState<{ mode: Mode; order: Mode[]; offset: number } | null>(null)
     const dragged = React.useRef(false)
-    const order = drag?.order ?? preferences.tabOrder
-    const save = (next: Mode[]) => { if (next.join() !== preferences.tabOrder.join()) void api.settings.set('tabOrder', next) }
+    const order = drag?.order ?? preferences.tabs
+    const save = (shown: Mode[]) => {
+      const next = mergeTabOrder(preferences.tabOrder, shown)
+      if (next.join() !== preferences.tabOrder.join()) void api.settings.set('tabOrder', next)
+    }
     const startDrag = (event: PointerEvent, mode: Mode) => {
       if (event.button !== 0) return
       const button = event.currentTarget as HTMLElement
@@ -579,8 +602,8 @@ export function registerPolyViews(api: ValleyPluginApi, { t }: { t: (key: string
       if (!row) return
       const startX = event.clientX
       const width = button.getBoundingClientRect().width + (parseFloat(getComputedStyle(row).columnGap) || 0)
-      const from = preferences.tabOrder.indexOf(mode)
-      let current: Mode[] = preferences.tabOrder
+      const from = preferences.tabs.indexOf(mode)
+      let current: Mode[] = preferences.tabs
       let moving = false
       dragged.current = false
       const view = button.ownerDocument.defaultView ?? window
@@ -588,8 +611,8 @@ export function registerPolyViews(api: ValleyPluginApi, { t }: { t: (key: string
         const dx = e.clientX - startX
         if (!moving && Math.abs(dx) < 4) return
         if (!moving) { moving = true; dragged.current = true; button.setPointerCapture?.(e.pointerId) }
-        const index = Math.max(0, Math.min(MODES.length - 1, from + Math.round(dx / width)))
-        current = moveTab(preferences.tabOrder, mode, index)
+        const index = Math.max(0, Math.min(preferences.tabs.length - 1, from + Math.round(dx / width)))
+        current = moveTab(preferences.tabs, mode, index)
         setDrag({ mode, order: current, offset: dx - (current.indexOf(mode) - from) * width })
       }
       const end = () => {

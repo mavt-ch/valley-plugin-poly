@@ -14,6 +14,7 @@ import { POLYBOX_CSS } from './polybox/views'
 import { INFO_CSS, registerInfo } from './info'
 import { registerPages } from './pages'
 import { SKELETON_CSS } from './skeleton'
+import { SETTINGS_CSS, registerSettings } from './settings'
 import en from '../locales/en.json'
 import de from '../locales/de.json'
 import es from '../locales/es.json'
@@ -35,12 +36,13 @@ export function register(api: ValleyPluginApi) {
   const disposeCityStyles = injectStyles()
   const style = document.createElement('style')
   style.id = 'poly-styles'
-  style.textContent = VIEWS_CSS + CAMPUS_CSS + ELINK_CSS + NEWS_CSS + POLYBOX_CSS + SKELETON_CSS + INFO_CSS
+  style.textContent = VIEWS_CSS + CAMPUS_CSS + ELINK_CSS + NEWS_CSS + POLYBOX_CSS + SKELETON_CSS + INFO_CSS + SETTINGS_CSS
   document.getElementById(style.id)?.remove()
   document.head.appendChild(style)
   readSettings()
   const offSettings = api.settings.subscribe(readSettings)
   const { Info, polybox } = registerPolyViews(api, { t })
+  registerSettings(api, t)
   const offPages = registerPages(api, t, polybox)
   const offFooter = registerFooter(api)
   const offInfo = registerInfo(api, Info)

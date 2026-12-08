@@ -368,5 +368,12 @@
   "info.files": "Archivos",
   "info.share": "Enlace compartido",
   "info.sync": "Sincronización",
-  "info.synced": "Última sincronización"
+  "info.synced": "Última sincronización",
+  "settings.sidebar.title": "Mostrar en la barra lateral",
+  "settings.sidebar.description": "Muestra el icono de esta función en la fila de pestañas de la barra lateral. Siempre queda al menos una función visible.",
+  "settings.diet.title": "Dieta",
+  "settings.diet.description": "Muestra solo menús veganos o solo vegetarianos y veganos, en los recuentos de la lista de lugares y en la página.",
+  "settings.diet.none": "Ninguna",
+  "settings.hiddenTabs.title": "Pestañas ocultas de la barra lateral",
+  "settings.hiddenTabs.description": "Las funciones cuyo icono omite la fila de pestañas de la barra lateral; al menos una queda visible."
 }

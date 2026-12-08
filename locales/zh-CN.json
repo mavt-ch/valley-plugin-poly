@@ -368,5 +368,12 @@
   "info.files": "文件数",
   "info.share": "共享链接",
   "info.sync": "同步",
-  "info.synced": "上次同步"
+  "info.synced": "上次同步",
+  "settings.sidebar.title": "在侧边栏中显示",
+  "settings.sidebar.description": "在侧边栏的标签行中显示此功能的图标。始终至少保留一个功能。",
+  "settings.diet.title": "饮食",
+  "settings.diet.description": "仅显示纯素菜单，或仅显示素食和纯素菜单，适用于地点列表计数和页面。",
+  "settings.diet.none": "无",
+  "settings.hiddenTabs.title": "隐藏的侧边栏标签",
+  "settings.hiddenTabs.description": "侧边栏标签行中不显示图标的功能；至少保留一个。"
 }
