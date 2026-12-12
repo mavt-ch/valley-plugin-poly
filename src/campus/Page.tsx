@@ -21,6 +21,16 @@ type Island = { createCampusMap(options: CampusMapOptions): CampusMap }
 /** The 2D map on screen, for the page's zoom buttons. */
 let activeMap: CampusMap | null = null
 const toLv95 = (polygons: Polygon[]): Lv95Polygon[] => polygons.map(polygon => polygon.map(ring => ring.map(([longitude, latitude]) => wgs84ToLv95(latitude, longitude))))
+/** While ETH's campus-map service does not answer, outlines and floors are asked for again this often. Without its outline a building's
+ * area is a 2 m square at its shipped centre (the model building there highlights), framed like a 120 m building. */
+const RETRY_MS = 30_000
+/** The shipped building centres, labelled on the 2D map while the outlines are unavailable. */
+const CENTRES = BUILDINGS.map(building => ({ code: building.code, center: building.center }))
+/** A square of `half` metres either side of a shipped building centre, in LV95. */
+function centreSquare(center: [number, number], half: number): Lv95Polygon[] {
+  const [east, north] = wgs84ToLv95(center[1], center[0])
+  return [[[[east - half, north - half], [east + half, north - half], [east + half, north + half], [east - half, north + half], [east - half, north - half]]]]
+}
 
 /** The ETH building whose outline contains an LV95 point, if any. */
 function buildingAt(point: [number, number], outlines: { code: string; polygons: Lv95Polygon[] }[]): string | null {
@@ -34,7 +44,7 @@ function campusBounds(campus: 'zentrum' | 'hoengg'): [number, number, number, nu
   return [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)]
 }
 
-function MapStage({ outlines, selected, rooms, room, focus, place }: { outlines: Outline[] | null; selected: string | null; rooms: Room[] | null; room: Room | null; focus: number; place: CampusState['place'] }) {
+function MapStage({ outlines, centres, selected, rooms, room, focus, place }: { outlines: Outline[] | null; centres: boolean; selected: string | null; rooms: Room[] | null; room: Room | null; focus: number; place: CampusState['place'] }) {
   const stage = React.useRef<HTMLDivElement>(null)
   const engine = React.useRef<CampusMap | null>(null)
   const [status, setStatus] = React.useState<'loading' | 'ready' | 'error'>('loading')
@@ -75,6 +85,7 @@ function MapStage({ outlines, selected, rooms, room, focus, place }: { outlines:
   }, [])
 
   React.useEffect(() => { if (outlines) engine.current?.setOutlines(outlines) }, [outlines, status])
+  React.useEffect(() => { engine.current?.setCentres(centres ? CENTRES : []) }, [centres, status])
   React.useEffect(() => { engine.current?.setSelected(selected) }, [selected, status])
   React.useEffect(() => { engine.current?.setRooms(rooms) }, [rooms, status])
   React.useEffect(() => { engine.current?.setRoom(room?.id ?? null) }, [room, rooms, status])
@@ -173,6 +184,12 @@ export function CampusPage() {
   const selection = useSelection()
   const campus = useCampus()
   React.useEffect(() => { loadOutlines(); loadLevels() }, [])
+  const unanswered = campus.outlinesStatus === 'error' || campus.levelsStatus === 'error'
+  React.useEffect(() => {
+    if (!unanswered) return
+    const timer = setTimeout(() => { loadOutlines(); loadLevels() }, RETRY_MS)
+    return () => clearTimeout(timer)
+  }, [campus.outlinesStatus, campus.levelsStatus])
   const building = selection.building
   const code = building?.code ?? null
   // A selection asks for framing before its settings write has landed; the stages hear of it once that building is shown.
@@ -187,7 +204,7 @@ export function CampusPage() {
 
   const lv95Outlines = React.useMemo(() => (campus.outlines ?? []).map(item => ({ code: item.code, polygons: toLv95(item.polygons) })), [campus.outlines])
   const area = React.useMemo((): SceneArea | null => {
-    if (!outline) return null
+    if (!outline) return building && campus.outlinesStatus === 'error' ? { polygons: centreSquare(building.center, 1), floor: null, focus: centreSquare(building.center, 60) } : null
     const polygons = lv95Outlines.find(item => item.code === outline.code)?.polygons ?? toLv95(outline.polygons)
     const elevation = level ? floorElevations(levels).get(level) : undefined
     const picked = campus.room && campus.room.level === level ? campus.room : null
@@ -198,7 +215,7 @@ export function CampusPage() {
         : { color: ROOM_COLORS[room.kind], polygons: toLv95(room.polygons) }) } : null,
       focus: picked ? toLv95(picked.polygons) : null,
     }
-  }, [outline, lv95Outlines, level, rooms, levels, campus.room])
+  }, [outline, lv95Outlines, level, rooms, levels, campus.room, building, campus.outlinesStatus])
 
   const modelReady = useCityValue(city => city.status === 'ready')
   const title = building ? `${building.code} · ${addressOf(building)}` : campusText('title')
@@ -210,7 +227,7 @@ export function CampusPage() {
       </div>
       <div className="poly-campus-body">
         {selection.view === 'map'
-          ? <MapStage outlines={campus.outlines} selected={code} rooms={rooms} room={campus.room} focus={framed.current} place={campus.place} />
+          ? <MapStage outlines={campus.outlines} centres={!campus.outlines?.length} selected={code} rooms={rooms} room={campus.room} focus={framed.current} place={campus.place} />
           : <CityStage area={area} focus={framed.current} onPick={points => {
               const hit = points.map(point => buildingAt(point, lv95Outlines)).find(Boolean)
               if (hit && hit !== code) selectBuilding(hit, campusText('title'), false)
@@ -220,7 +237,7 @@ export function CampusPage() {
         <div className="poly-notes" role="status">
           {level && roomsStatus === 'loading' && <span>{campusText('floors.loading')}</span>}
           {level && roomsStatus === 'error' && <span className="z3d-error">{campusText('floors.failed')}</span>}
-          {campus.outlinesStatus === 'error' && <span className="z3d-error">{campusText('outlines.failed')}</span>}
+          {unanswered && <span className="z3d-error">{campusText('outlines.failed')}</span>}
           {outside3d && <span>{campusText('view.outside')}</span>}
         </div>
         {/* Legend and credit share one bottom row: side by side when they fit, the legend above the credit when they do not, never on top of each other. */}

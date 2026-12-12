@@ -82,6 +82,8 @@ export class CampusMap {
   private readonly resize: ResizeObserver | null
   private colors: Colors
   private outlines: Outline[] = []
+  /** Shipped building centres, labelled while ETH's outlines are unavailable. */
+  private centres: { code: string; center: [number, number] }[] = []
   private rooms: Room[] = []
   private selected: string | null = null
   private room: string | null = null
@@ -248,7 +250,7 @@ export class CampusMap {
       this.options.onRoom(this.rooms.find(item => item.id === id) ?? null)
       return
     }
-    const building = this.map.queryRenderedFeatures(event.point, { layers: ['buildings-fill'] })[0]
+    const building = this.map.queryRenderedFeatures(event.point, { layers: ['buildings-fill'] })[0] ?? this.map.queryRenderedFeatures(event.point, { layers: ['labels'] })[0]
     this.options.onSelect((building?.properties?.code as string | undefined) ?? null)
   }
 
@@ -260,7 +262,8 @@ export class CampusMap {
     if (!this.ready || this.disposed) return
     // Cloned into this realm: MapLibre's worker refuses objects built in the plugin's frame.
     this.source('buildings')?.setData(structuredClone(collection(this.outlines.map(outline => ({ type: 'Feature', properties: { code: outline.code }, geometry: multi(outline.polygons) })))) as never)
-    this.source('labels')?.setData(structuredClone(collection(this.outlines.map(outline => ({ type: 'Feature', properties: { code: outline.code, selected: outline.code === this.selected }, geometry: point(centroid(outline.polygons)) })))) as never)
+    const labels = this.outlines.length ? this.outlines.map(outline => ({ code: outline.code, at: centroid(outline.polygons) })) : this.centres.map(item => ({ code: item.code, at: item.center }))
+    this.source('labels')?.setData(structuredClone(collection(labels.map(label => ({ type: 'Feature', properties: { code: label.code, selected: label.code === this.selected }, geometry: point(label.at) })))) as never)
     this.source('rooms')?.setData(structuredClone(collection(this.rooms.map(room => ({ type: 'Feature', properties: { id: room.id, kind: room.kind }, geometry: multi(room.polygons) })))) as never)
     this.source('roomLabels')?.setData(structuredClone(collection(this.rooms.filter(room => room.number).map(room => ({ type: 'Feature', properties: { id: room.id, number: room.number }, geometry: point(centroid(room.polygons)) })))) as never)
     this.map.setFilter('selected-fill', ['==', ['get', 'code'], this.selected ?? ''])
@@ -271,6 +274,8 @@ export class CampusMap {
   }
 
   setOutlines(outlines: Outline[]): void { this.outlines = outlines; this.sync() }
+
+  setCentres(centres: { code: string; center: [number, number] }[]): void { this.centres = centres; this.sync() }
 
   setSelected(code: string | null): void { this.selected = code; this.sync() }
 

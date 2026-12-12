@@ -157,7 +157,7 @@
   "campusMap.room.kind.service": "设备",
   "campusMap.room.kind.other": "其他",
   "campusMap.view.outside": "该建筑不在苏黎世市 3D 模型范围内",
-  "campusMap.outlines.failed": "无法读取建筑轮廓",
+  "campusMap.outlines.failed": "ETH 校园地图服务未响应：建筑按其中心显示，每 30 秒重试一次",
   "campusMap.building.link": "ETH 建筑页面",
   "campusMap.group.zentrum": "ETH Zentrum",
   "campusMap.group.hoengg": "ETH Hönggerberg",

@@ -157,7 +157,7 @@
   "campusMap.room.kind.service": "Service",
   "campusMap.room.kind.other": "Autres",
   "campusMap.view.outside": "Ce bâtiment est hors de la maquette 3D de la ville de Zurich",
-  "campusMap.outlines.failed": "Les contours des bâtiments n'ont pas pu être lus",
+  "campusMap.outlines.failed": "Le service du plan du campus de l'ETH ne répond pas : les bâtiments sont indiqués par leur centre, nouvel essai toutes les 30 secondes",
   "campusMap.building.link": "Page du bâtiment de l'ETH",
   "campusMap.group.zentrum": "ETH Zentrum",
   "campusMap.group.hoengg": "ETH Hönggerberg",

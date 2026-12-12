@@ -39,4 +39,22 @@ describe('3D building match', () => {
     act(() => updateCampus({ levelsStatus: 'loading' }))
     expect(setArea).toHaveBeenCalledTimes(calls)
   })
+
+  it('highlights the building at its shipped centre while the outlines are unavailable', async () => {
+    const { api } = createMockValleyApi()
+    api.backend.call = (() => new Promise(() => {})) as unknown as typeof api.backend.call
+    api.settings.get = () => ({ building: 'HG', campusView: '3d' })
+    api.settings.subscribe = () => () => {}
+    initRuntime(api)
+    render(api.React.createElement(CampusPage))
+    await act(async () => {})
+    act(() => update({ status: 'ready', index: { source: {}, stats: {} } as unknown as TileIndex }))
+    act(() => updateCampus({ outlinesStatus: 'error' }))
+    const area = setArea.mock.calls.at(-1)?.[0]
+    const [[ring]] = area.polygons
+    expect(ring).toHaveLength(5)
+    expect(Math.abs(ring[2][0] - ring[0][0])).toBeCloseTo(2)
+    expect(ring[0][0]).toBeGreaterThan(2_683_000)
+    expect(ring[0][1]).toBeGreaterThan(1_247_000)
+  })
 })
