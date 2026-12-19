@@ -313,7 +313,7 @@ ${i.author}`:i.title,...xt(i,b)},n("span",{className:"news-row-title"},i.title),
 .pbx-lock-row { display: flex; gap: 6px; width: 100%; }
 .pbx-lock-input { flex: 1; min-width: 0; box-sizing: border-box; height: var(--search-field-height, 26px); padding: 0 8px; border: 1px solid var(--border-color, var(--border-light)); border-radius: var(--radius-sm, 4px); outline: 0; background: var(--background-color, transparent); color: var(--text-color); font: inherit; font-size: var(--small-font-size); }
 .pbx-lock-input:focus { border-color: var(--accent-color); }
-.pbx-lock-btn { flex-shrink: 0; height: var(--search-field-height, 26px); padding: 0 12px; border: 0; border-radius: var(--radius-sm, 4px); background: var(--accent-color); color: #fff; font: inherit; font-size: var(--small-font-size); font-weight: 600; cursor: pointer; }
+.pbx-lock-btn { flex-shrink: 0; height: var(--search-field-height, 26px); padding: 0 12px; border: 0; border-radius: var(--radius-sm, 4px); background: var(--accent-color); color: var(--accent-button-text, #fff); font: inherit; font-size: var(--small-font-size); font-weight: 600; cursor: pointer; }
 .pbx-lock-btn:disabled { opacity: 0.5; cursor: default; }
 .pbx-lock-btn:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
 .pbx-lock-note { color: var(--tint-red-text, var(--text-secondary)); font-size: var(--small-font-size); }
