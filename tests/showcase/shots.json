@@ -1,0 +1,86 @@
+{
+  "realm": "preview",
+  "viewport": {
+    "width": 1600,
+    "height": 1000,
+    "deviceScaleFactor": 1
+  },
+  "themes": [
+    "dark",
+    "light"
+  ],
+  "shots": [
+    {
+      "name": "menu",
+      "alt": "Menu plan page of an ETH place for Monday lunch: ten menu cards with picture, line, prices for students, staff and guests, allergens and diet tags, and the place list of ETH Zentrum with menu counts and opening hours in the left sidebar",
+      "steps": [
+        "key:Escape",
+        "eval:document.querySelectorAll('.notification-dismiss').forEach(b=>b.click())",
+        "close:",
+        "side:poly",
+        "wait:1500",
+        "click:poly|.poly-tab[data-mode=menu]||left_sidebar",
+        "wait:2500",
+        "click:poly|.poly-place|Terrace Kitchen|left_sidebar",
+        "wait:6000",
+        "click:poly|.panel-title||left_sidebar",
+        "blur:poly|left_sidebar",
+        "wait:1500"
+      ]
+    },
+    {
+      "name": "elink",
+      "alt": "eLink timetable page for Monday with every run per direction between ETH Zentrum, ETH Hönggerberg and Zürich HB, and the next departures of each direction in the left sidebar",
+      "steps": [
+        "key:Escape",
+        "eval:document.querySelectorAll('.notification-dismiss').forEach(b=>b.click())",
+        "close:",
+        "side:poly",
+        "wait:1500",
+        "click:poly|.poly-tab[data-mode=elink]||left_sidebar",
+        "wait:3000",
+        "click:poly|.plugin-open-page||left_sidebar",
+        "wait:4000",
+        "click:poly|.panel-title||left_sidebar",
+        "blur:poly|left_sidebar",
+        "wait:1500"
+      ]
+    },
+    {
+      "name": "campus",
+      "alt": "Campus map in 3D: the Stadt Zürich city model around ETH's main building, with the ETH Zentrum buildings listed in the left sidebar",
+      "steps": [
+        "key:Escape",
+        "eval:document.querySelectorAll('.notification-dismiss').forEach(b=>b.click())",
+        "close:",
+        "side:poly",
+        "wait:1500",
+        "click:poly|.poly-tab[data-mode=campus]||left_sidebar",
+        "wait:2500",
+        "click:poly|.plugin-open-page||left_sidebar",
+        "wait:12000",
+        "click:poly|.panel-title||left_sidebar",
+        "blur:poly|left_sidebar",
+        "wait:3000"
+      ]
+    },
+    {
+      "name": "polybox",
+      "alt": "Polybox page of a course share with its folders and files, dates created and modified and sizes, and the subjects in a sidebar folder",
+      "steps": [
+        "key:Escape",
+        "eval:document.querySelectorAll('.notification-dismiss').forEach(b=>b.click())",
+        "close:",
+        "side:poly",
+        "wait:1500",
+        "click:poly|.poly-tab[data-mode=polybox]||left_sidebar",
+        "wait:2500",
+        "click:poly|button, li, [role=treeitem]|Fluid Dynamics|left_sidebar",
+        "wait:5000",
+        "move:974|950",
+        "blur:poly|main_workspace",
+        "wait:1500"
+      ]
+    }
+  ]
+}

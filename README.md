@@ -1,6 +1,91 @@
-# Poly
+<p align="center">
+  <img src="gallery/icon.svg" width="80" height="80" alt="">
+</p>
 
-ETH and UZH in Valley, in one Icon Rail entry (the Polybahn icon). Version 2.8.0 has four features, laid out like the Map plugin: the sidebar's first row names the shown feature and holds the page button, which opens that feature's page; the second row holds one icon tab per feature, **eLink** (bus), **Menu plan** (fork and knife), **Campus map** (ETH's main building) and **ETH News** (newspaper), in an order you can change by dragging.
+<h1 align="center">Poly</h1>
+
+<p align="center">
+  The eLink timetable, the day's menus with their prices, ETH's campus map in 2D and 3D, ETH News and your course Polybox shares, in one Valley sidebar.
+</p>
+
+<p align="center">
+  <a href="https://github.com/mavt-ch"><img src="https://img.shields.io/badge/Valley-plugin-4163e4" alt="Valley plugin"></a>
+  <a href="manifest.json"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmavt-ch%2Fvalley-plugin-poly%2Fmain%2Fmanifest.json&query=%24.version&label=version&color=4163e4" alt="Version"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/mavt-ch/valley-plugin-poly?color=4163e4" alt="License"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/mavt-ch"><img src="https://github.com/mavt-ch.png?size=56" width="28" height="28" alt="" align="center"></a>&nbsp;
+  A plugin for <a href="https://github.com/valley-app">Valley</a> by <a href="https://github.com/mavt-ch">mavt</a>
+</p>
+
+<br>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="gallery/dark/menu.png">
+  <img src="gallery/light/menu.png" alt="Menu plan page of an ETH place for Monday lunch: ten menu cards with picture, line, prices for students, staff and guests, allergens and diet tags, and the place list of ETH Zentrum with menu counts and opening hours in the left sidebar">
+</picture>
+
+## Lunch at a glance
+
+The **Menu plan** tab lists every place of **ETH**, **Höngg** or **UZH** that serves the chosen meal, with its menu count and opening hours; star a place to keep it under **Favorites**. A place's page shows each menu as a card with its picture, the prices for students, staff and guests, allergens and diet tags. The price buttons show one group's price, and the filter menu keeps only **Vegetarian**, **Vegan**, **Gluten-free** or **Lactose-free** menus.
+
+## The eLink in your sidebar
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="gallery/dark/elink.png">
+  <img src="gallery/light/elink.png" alt="eLink timetable page for Monday with every run per direction between ETH Zentrum, ETH Hönggerberg and Zürich HB, and the next departures of each direction in the left sidebar">
+</picture>
+
+The **eLink** tab shows the next departures of the ETH shuttle in every direction that runs that day, with the minutes until each one leaves. The page lists the whole day per direction side by side, between ETH Zentrum, ETH Hönggerberg and Zürich HB, and on today's page the next run is marked.
+
+## Find a building, a floor, a room
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="gallery/dark/campus.png">
+  <img src="gallery/light/campus.png" alt="Campus map in 3D: the Stadt Zürich city model around ETH's main building, with the ETH Zentrum buildings listed in the left sidebar">
+</picture>
+
+The **Campus map** tab lists ETH's buildings by site and finds buildings and rooms by code, street or room type. The page shows them on a 2D campus map or in the 3D city model of Stadt Zürich, which ships with the plugin; buildings with published room plans show their floors, with rooms coloured by kind.
+
+## Course files and ETH News
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="gallery/dark/polybox.png">
+  <img src="gallery/light/polybox.png" alt="Polybox page of a course share with its folders and files, dates created and modified and sizes, and the subjects in a sidebar folder">
+</picture>
+
+Paste a Polybox share link into the **Polybox** tab and the share becomes a subject you can sort into folders. Its page lists the share's folders and files; a click previews a file in **Properties**, a double click opens it in Valley, and **Download and sync** keeps the whole share on your computer.
+
+The **ETH News** tab reads ETH's four feeds, **News**, **Blog**, **Globe** and **Media**, in English or, while Valley is in German, in German. Articles open in Valley with their pictures and text, and the bookmark button keeps them under **Saved**.
+
+## Your data
+
+- **Online services.** Poly reads public services from its backend, without an account: ETH's gastronomy service (`idapps.ethz.ch`), the UZH menus on `app.food2050.ch` with pictures from `storage.googleapis.com`, timetables from `transport.opendata.ch`, ETH's campus-map services (`arcgis-prd-web.ethz.ch`), base-map tiles from `server.arcgisonline.com`, ETH News from `ethz.ch` and your shares from `polybox.ethz.ch`.
+- **Settings.** Favorite places, the tab order, your Polybox links and folders and the saved articles are kept in Poly's settings in the realm. A Polybox password is kept encrypted in Valley's credential store for that share only.
+- **Files.** Opened and synced Polybox files go to the realm's `.valley/plugins/data/poly/polybox/<share>/`; removing a subject removes them. The 3D city model ships with the plugin.
+
+## Settings
+
+Settings → **Poly** has one section per feature: **Menu plan**, **Campus map**, **eLink**, **Polybox** and **ETH News**.
+
+| Setting | What it does | Default |
+| --- | --- | --- |
+| **Show in sidebar** | Shows the feature's icon in the sidebar's tab row; one feature always stays shown. | On |
+| **Prices shown** | Which prices the menu cards show: **All prices**, or only **Students**, **Staff** or **Guests**. | All prices |
+| **Diet** | Shows only **Vegan** or only **Vegetarian** (vegan included) menus. | None |
+| **Only gluten-free** | Shows only menus whose declared allergens contain no gluten cereal. | Off |
+| **Only lactose-free** | Shows only menus whose declared allergens contain no milk. | Off |
+
+---
+
+## About this repository
+
+Poly brings ETH and UZH into Valley in one Icon Rail entry (the Polybahn icon). It has five features, laid out like the Map plugin: the sidebar's first row names the shown feature and holds the page button, which opens that feature's page; the second row holds one icon tab per feature, **eLink** (bus), **Menu plan** (fork and knife), **Campus map** (ETH's main building), **ETH News** (newspaper) and **Polybox** (two clouds), in an order you can change by dragging. Settings → **Poly** can hide a feature's tab (**Show in sidebar**); one always stays shown. Every Poly page's ⋯ menu has **Copy link** and **Save bookmark**, which keep what the page shows.
+
+## Installation
+
+Poly is installed from its GitHub repository. In Valley, open Settings → **Plugins** → **GitHub**, choose **Add plugin**, paste `https://github.com/mavt-ch/valley-plugin-poly` into **Repository URL** and choose **Check repository**. Pick a branch under **Branch** (normally `main`) and choose **Install**. The repository includes the compiled plugin, so installation needs neither Git nor npm. Once Poly is listed in the Valley Community marketplace, it can also be installed from Settings → **Plugins** → **Community** with **Search community**.
 
 ## eLink
 
@@ -13,13 +98,13 @@ The ETH eLink shuttle (bus line E of VBG) between ETH Zentrum and ETH Hönggerbe
 ## Menu plan
 
 - **Left sidebar**, three rows:
-  1. *Menu plan* and the page button (corners icon); below it the feature tabs: eLink (a bus), Menu plan (fork and knife) and Campus map (ETH's main building). Drag a tab sideways, or press Option (Alt) and an arrow key on it, to change their order; it is kept.
+  1. *Menu plan* and the page button (corners icon); below it the feature tabs: eLink (a bus), Menu plan (fork and knife), Campus map (ETH's main building), ETH News (newspaper) and Polybox (two clouds). Drag a tab sideways, or press Option (Alt) and an arrow key on it, to change their order; it is kept.
   2. **Favorites** (once a place is starred) and the campus tags **ETH** (ETH Zentrum), **Höngg** (ETH Hönggerberg) and **UZH** (the UZH outlets), each with the number of places that have a matching menu. A campus tag shows only while its campus has a place serving the meal that day; Favorites lists every starred place of any campus.
-  3. The day: arrows move a day, a click on the date comes back to today; Lunch | Dinner; the cash button chooses whose prices the cards show (All prices, Students, Staff, Guests); the funnel opens the filters.
+  3. The week from Monday to Sunday with its dates (a click picks the day; the chevrons move a week, never before this one); Lunch | Dinner; three price buttons, Students, Staff and Guests, each showing only that group's price on the cards (a second click shows every price again); the funnel opens the filters.
 
   Below, one full-width row per place (the place whose page is open is highlighted), each with a star that marks it as a favorite (filled yellow); the place page has the same star in its top bar: its name, how many menus it has for the day and meal (after the filters), its location (building and floor for ETH, campus and street for UZH) and, where the source publishes opening hours (ETH), *Open now* or *Closed* with the hours. A click opens the place's page, ⌘-click or the middle button opens it in a new tab; right-click offers a new tab, the place's website and Refresh.
-- **Page**: a place's page names the place in its top bar (day, meal and filters stay in the sidebar), shows its location, opening and serving hours and menu count in a fixed bar below it, and every menu as one compact card: picture, line, every price on one line from students to guests ("CHF 7.90 / 10.90 / 13.90"; the tooltip names the groups, a shared price such as "All visitors" shows once) or, with a group chosen at the cash button, only that group's price (a shared price when that is what the group pays), description, allergens, then the diet, gluten-free, lactose-free and climate tags. Cards do not open or expand. The page button in the sidebar opens the chosen campus with every place and its cards. In a narrow pane the cards become rows with the picture on the left. The page shares the day, meal, filters and price with the sidebar.
-- **Filters** (the funnel in the sidebar, also Settings → Poly): Vegetarian (vegan included) and Vegan, then Gluten-free and Lactose-free. A menu counts as gluten-free only when its source declares its allergens and none is a gluten cereal (ETH "gluten wheat", UZH gluten-containing cereals, wheat, barley, rye, spelt, oats, kamut), lactose-free only when none is milk (ETH "milk, lactose", UZH milk); a menu without declared allergens is never called gluten- or lactose-free.
+- **Page**: a place's page names the place in its top bar (day, meal and filters stay in the sidebar), shows its location, opening and serving hours and menu count in a fixed bar below it, and every menu as one compact card: picture, line, every price on one line from students to guests ("CHF 7.90 / 10.90 / 13.90"; the tooltip names the groups, a shared price such as "All visitors" shows once) or, with a group chosen at the price buttons, only that group's price (a shared price when that is what the group pays), description, allergens, then the diet, gluten-free, lactose-free and climate tags. Cards do not open or expand. The page button in the sidebar opens the chosen campus with every place and its cards. In a narrow pane the cards become rows with the picture on the left. The page shares the day, meal, filters and price with the sidebar.
+- **Filters** (the funnel in the sidebar; in Settings → Poly → Menu plan as **Diet**, **Only gluten-free** and **Only lactose-free**, beside **Prices shown**): Vegetarian (vegan included) and Vegan, then Gluten-free and Lactose-free. A menu counts as gluten-free only when its source declares its allergens and none is a gluten cereal (ETH "gluten wheat", UZH gluten-containing cereals, wheat, barley, rye, spelt, oats, kamut), lactose-free only when none is milk (ETH "milk, lactose", UZH milk); a menu without declared allergens is never called gluten- or lactose-free.
 
 The campuses:
 
@@ -30,8 +115,8 @@ The campuses:
 
 ETH's 225 buildings, their floors and rooms, on a 2D campus map and in the 3D city model of Stadt Zürich.
 
-- **Left sidebar** (the pin tab): a search field for buildings (code, street, postcode or place; "ue" finds "ü") and rooms: a room number such as `HG F7` or `HG F 7.1` (or `F7` while a building is selected; `HG F` lists the floor's rooms) or a room type in one building such as `HG Hörsaal` or `HCI lab`. Found **Rooms** (up to 40, by number, with ETH's room type and use) come first, then every building grouped as **ETH Zentrum**, **ETH Hönggerberg** and **Other sites** (folded at first), each row with its code and address. Enter takes the first room, else the first building. A room opens its building on its floor, framed on the map and hatched in the accent colour with its number written inside ("F 7"), in 2D and on the 3D floor, with its card. A room clicked on the map is marked the same way. The selected building is a plain strip at the bottom of the sidebar (two bar heights): its code, address, campus with how many floors with room plans ETH publishes, and a link to ETH's building page; × clears it. The sidebar's groups are always the same four, in 2D and 3D: **ETH Zentrum**, **ETH Hönggerberg**, **Other sites** and **Zürich** (landmarks such as Zürich HB, Grossmünster or Prime Tower; a click flies the 2D map or the 3D camera there). In 3D the page's round controls add **colour by height** and the **ground** switch, and the right sidebar's Properties has a **3D city** tab with the clicked LoD2 building (EGID, height, roof) and the model facts (date, buildings, triangles, tiles, source).
-- **Page** (instance `campus`, ⌘-click on the page button opens another; 2.0.0's `city` tabs open it too): the top bar only names the selected building and its address. Map's round controls sit at the top right in both views: zoom in, zoom out and a **2D/3D** button that names the view it switches to .
+- **Left sidebar** (the Campus map tab): a search field for buildings (code, street, postcode or place; "ue" finds "ü") and rooms: a room number such as `HG F7` or `HG F 7.1` (or `F7` while a building is selected; `HG F` lists the floor's rooms) or a room type in one building such as `HG Hörsaal` or `HCI lab`. Found **Rooms** (up to 40, by number, with ETH's room type and use) come first, then every building grouped as **ETH Zentrum**, **ETH Hönggerberg** and **Other sites** (folded at first), each row with its code and address. Enter takes the first room, else the first building. A room opens its building on its floor, framed on the map and hatched in the accent colour with its number written inside ("F 7"), in 2D and on the 3D floor, with its card. A room clicked on the map is marked the same way. The selected building is a plain strip at the bottom of the sidebar (two bar heights): its code, address, campus with how many floors with room plans ETH publishes, and a link to ETH's building page; × clears it. The sidebar's groups are always the same four, in 2D and 3D: **ETH Zentrum**, **ETH Hönggerberg**, **Other sites** and **Zürich** (landmarks such as Zürich HB, Grossmünster or Prime Tower; a click flies the 2D map or the 3D camera there). In 3D the page's round controls add **colour by height** and the **ground** switch, and the right sidebar's Properties has a **3D city** tab with the clicked LoD2 building (EGID, height, roof) and the model facts (date, buildings, triangles, tiles, source).
+- **Page** (instance `campus`, ⌘-click on the page button opens another; 2.0.0's `city` tabs open it too): the top bar only names the selected building and its address. Map's round controls sit at the top right in both views: zoom in, zoom out and a **2D/3D** button that names the view it switches to.
   - **Map**: a blank grey base map (Esri Light Gray Canvas, Dark Gray Canvas in the dark appearance; streets and buildings without shops or other symbols) with every ETH building outline and its code; the selected building is outlined and filled in the accent colour. Drag to pan, wheel or trackpad to zoom, the round + and − buttons too. ⌘-drag (or a right-button drag, as in 3D) turns the map; it stays flat, comes back to north when turned within 7° of it, and keeps its orientation when it frames a building. A click on a building selects it, a click on empty map clears the selection.
   - **3D**: selecting a building flies the camera to it and highlights every LoD2 building of the city model that belongs to it: at least half of its footprint lies inside ETH's outline, or it covers at least 30 % of the outline (an ETH building that is part of a larger model building highlights that whole building). A click on a building in 3D selects the ETH building at the clicked spot. A building outside Stadt Zürich (Lindau, Basel …) says it is outside the model.
   - **Floors**: buildings with published room plans (46, at Zentrum and Hönggerberg) show a floor strip at the left of the page, top floor first. A floor shows its rooms coloured by kind (teaching, lab, office, circulation, toilets, service, other, with a legend); on the map a click on a room shows its number, ETH's room type and its use. In 3D the building turns into a translucent shell and the floor's rooms are drawn as a slab at that floor's height (storey heights from ETH's floor data, above the building's base in the city model, or above the ground where the model has no building for it). A floor below the ground (basements, buildings in a slope) shows through the ground map. Clicking the active floor again hides the rooms.
@@ -73,12 +158,13 @@ The four feeds ETH lists on [ethz.ch/en/utils/rss.html](https://ethz.ch/en/utils
 - **Saving**: the bookmark on an article page's bar saves the article (outline) or removes it (filled); the right-click menu of every row and card has *Save* or *Remove from Saved*.
 - **The folder**: the saved articles, the last saved first, drawn like the feed's rows (title, date, summary, tags), each with a filled bookmark at its end that removes it. The search field and the tag view work on it as on a feed; a click opens the article in Valley. On the page, the Saved tag shows the folder as picture cards.
 - **Storage**: the hidden `newsSaved` setting keeps at most 500 articles with what their rows and cards need without the network (address, title, summary, date, author, tags, the lead picture's address and when it was saved). A saved article stays in the folder after it has left ETH's feed; saving a 501st drops the oldest saved.
+
 ## Polybox
 
 Your course shares on `polybox.ethz.ch`, one tab (two clouds).
 
 - **Left sidebar**: a field to paste share links into (`https://polybox.ethz.ch/index.php/s/<token>`; several at once, one per line or copied from a spreadsheet), then the subjects as compact rows (cloud and name), optionally in folders up to three levels deep (the folder button beside the field, or a folder's right-click menu). Drag a row to reorder it or move it into a folder; click a folder to open or close it; Option/Alt + ↑/↓ moves the focused row. A new subject is named after the share's own title; double-click a row to rename it; a subject's right-click menu opens it in a new tab or on Polybox, renames or removes it, and deleting a folder moves its contents up one level.
-- **Page**: a click on a subject lists the share's folders and files (folders first, with date and size). A folder opens in place and the path above lets you go back up. A file is downloaded into Poly's own data folder (`.valley/plugins/data/poly/polybox/<share>/…`, again only when the share's copy changed) and opens read-only in Valley's own viewer (⌘-click: a new tab; needs Valley with SDK 8.9.0). A file's right-click menu offers Open in Valley, Open in new tab, Open with default app, Show in Finder and Open in Polybox. Removing a subject removes its downloaded files and its saved password. The title bar names the subject; its copy button copies the share's Polybox link (Open in Polybox is in the right-click menus). The bar below shows the folder path from `/`, and the list has columns for name, date created (when the file was added to Polybox), date modified and size (click a column title to sort by it, again to reverse; folders stay on top); the grid button switches between the list and a grid of folder and file icons, and Refresh reads the folder again.
+- **Page**: a click on a subject lists the share's folders and files (folders first, with date and size). A folder opens in place and the path above lets you go back up. A click on a file selects it and previews it in the right sidebar's **Properties** (a large file asks first: *Load preview*); the arrow keys move the selection and Escape clears it. A double click or Enter downloads the file into Poly's own data folder (`.valley/plugins/data/poly/polybox/<share>/…`, again only when the share's copy changed) and opens it read-only in Valley's own viewer (⌘-click: a new tab; needs Valley with SDK 8.9.0); an opened file's path is clickable, and its ⋯ menu has **Copy link** and **Save bookmark**. A file's right-click menu offers Open in Valley, Open in new tab, Open with default app, Show in Finder and Open in Polybox. Removing a subject removes its downloaded files and its saved password. The title bar names the subject; its copy button copies the share's Polybox link (Open in Polybox is in the right-click menus). The bar below shows the folder path from `/`, and the list has columns for name, date created (when the file was added to Polybox), date modified and size (click a column title to sort by it, again to reverse; folders stay on top); the grid button switches between the list and a grid of folder and file icons, and Refresh reads the folder again.
 - **Download and sync**: the download button in a subject's title bar (or its right-click menu) downloads the whole share and keeps it in step: new and changed files are downloaded, files removed from the share are removed here too. The folder then shows at once and its files open without the network, also offline. Poly compares with Polybox when the Polybox tab or the subject opens (at most every ten minutes), every fifteen minutes while Polybox is shown, and on Refresh; an unchanged share only costs its folder listings. While files are downloaded, the path bar shows how far it is; a subject's row shows the percentage at its far right, then a downloaded icon. The button's menu has Sync now and Stop syncing, which keeps the files. A share of more than 10,000 files or 20 GB is refused, as is a single file above 2 GiB.
 - **Password shares**: a share protected by a password shows a password field. The password is checked against Polybox and, when it fits, kept encrypted in Valley's credential store for that share only (never in the settings); the listing, the share's name and its files are then read with it. When the password changes on Polybox, the page asks again.
 
@@ -107,3 +193,9 @@ npm run check
 ```
 
 `npm run check` builds `runtime/`. Install by copying `manifest.json`, `config.json`, `icon.svg`, `LICENSE`, `README.md` and `runtime/` into a realm's `.valley/plugins/packages/local/poly/`.
+
+The gallery pictures are captured from `tests/showcase/shots.json` in a test realm whose menus, timetables and Polybox shares are invented and served on the local machine, never read from ETH's, UZH's or the transport services; the 3D view shows the city model that ships with the plugin.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
