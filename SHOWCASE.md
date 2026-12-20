@@ -1,5 +1,7 @@
 # Poly
 
+## Your ETH day in one sidebar
+
 The eLink timetable, the day's menus with their prices, ETH's campus map in 2D and 3D, ETH News and your course Polybox shares, in one Valley sidebar.
 
 ![Menu plan page of an ETH place for Monday lunch: ten menu cards with picture, line, prices for students, staff and guests, allergens and diet tags, and the place list of ETH Zentrum with menu counts and opening hours in the left sidebar](gallery/dark/menu.png)
