@@ -2,7 +2,7 @@
 
 ## 3.0.0
 
-- Poly's id is now `mavt.poly`. Valley moves the settings, the kept Polybox files, bookmarks and open tabs over; links and bookmarks made before go on working.
+- Poly's id is now `mavt.poly`. A realm that has Poly 2 needs Valley's tool for new plugin ids once (`tooling/realm/move-plugin-ids.mjs`): it moves the settings, the kept Polybox files, bookmarks and open tabs, and links and bookmarks made before go on working. Until then version 3 stays switched off and the old data is left as it is.
 - Needs Valley with plugin SDK 9.3.
 - **Back and Forward.** Valley's own Back and Forward step through a subject's folders, the buildings and floors of the campus map and the ETH News feeds. Several quick steps end on the right page, and a step never changes a setting.
 - **Header.** Every page's name, path and buttons are in Valley's bar above the page. A subject shows its folder path there, and the progress of a download.
