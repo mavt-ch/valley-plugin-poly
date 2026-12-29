@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ValleyPluginApi } from '@valley/plugin-sdk'
@@ -44,6 +44,20 @@ describe('packaged model assets', () => {
     expect(new Uint8Array(decodeModelAsset(script, 'tiles/5366_2494.bin.gz'))).toEqual(bytes)
     expect(() => decodeModelAsset(script, 'tiles/1_1.bin.gz')).toThrow()
     expect(bytesFromBase64(Buffer.from(bytes).toString('base64'))).toEqual(bytes)
+  })
+
+  it('escapes a letter where the encoded bytes would spell a name by chance, and hands over the same bytes', () => {
+    const run = /anik/i, path = 'tiles/1_2.bin.gz', spelled = Buffer.from('AAAAaniKBBBBANIkCCCC', 'base64')
+    const script = encodeModelAsset(path, spelled)
+    expect(script).not.toMatch(run)
+    expect(decodeModelAsset(script, path)).toEqual(spelled)
+    let handed = ''
+    new Function(MODEL_CALLBACK, script)((_path: string, base64: string) => { handed = base64 })
+    expect(handed).toBe('AAAAaniKBBBBANIkCCCC')
+    const packaged = join(process.cwd(), 'runtime', 'assets', 'model')
+    const files = readdirSync(packaged, { recursive: true, encoding: 'utf8' }).filter(name => name.endsWith('.js'))
+    expect(files.length).toBeGreaterThan(100)
+    expect(files.filter(name => run.test(readFileSync(join(packaged, name), 'latin1')))).toEqual([])
   })
 
   it('packs a converted model folder file by file', () => {

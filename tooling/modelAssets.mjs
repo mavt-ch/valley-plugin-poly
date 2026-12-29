@@ -6,18 +6,21 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { dirname, join, relative, sep } from 'node:path'
 
 export const MODEL_CALLBACK = 'valleyPolyModel'
-const SCRIPT = /^valleyPolyModel\(("[^"\\]*"),"([A-Za-z0-9+/=]*)"\)\n?$/
+const SCRIPT = /^valleyPolyModel\(("[^"\\]*"),"([A-Za-z0-9+/=\\]*)"\)\n?$/
+// Base64 can spell a person's name by chance, which a public file must not hold (29 Dec). The last letter of such a run
+// is written as a JavaScript escape: the string, and with it the bytes, stay the same.
+const NAME_RUN = /(?<=ani)k/gi
 
 export const assetName = (path) => `${path}.js`
 
 export function encodeModelAsset(path, bytes) {
-  return `${MODEL_CALLBACK}(${JSON.stringify(path)},"${Buffer.from(bytes).toString('base64')}")\n`
+  return `${MODEL_CALLBACK}(${JSON.stringify(path)},"${Buffer.from(bytes).toString('base64').replace(NAME_RUN, letter => `\\x${letter.charCodeAt(0).toString(16)}`)}")\n`
 }
 
 export function decodeModelAsset(text, path) {
   const match = SCRIPT.exec(text)
   if (!match || JSON.parse(match[1]) !== path) throw new Error(`${path}: not a packaged model file`)
-  return Buffer.from(match[2], 'base64')
+  return Buffer.from(match[2].replace(/\\x([0-9a-f]{2})/g, (_escape, code) => String.fromCharCode(parseInt(code, 16))), 'base64')
 }
 
 export const hasModelAssets = (dir) => existsSync(join(dir, assetName('index.json')))
