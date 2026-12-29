@@ -16,7 +16,7 @@ import { hasModelAssets, readModelAsset } from './modelAssets.mjs'
 const args = process.argv.slice(2)
 const option = (name) => { const at = args.indexOf(name); return at >= 0 ? args[at + 1] : undefined }
 const realm = option('--realm')
-const model = realm ? join(resolve(realm), '.valley', 'plugins', 'data', 'poly', 'model') : fileURLToPath(new URL('../runtime/assets/model', import.meta.url))
+const model = realm ? join(resolve(realm), '.valley', 'plugins', 'data', 'mavt.poly', 'model') : fileURLToPath(new URL('../runtime/assets/model', import.meta.url))
 // A realm-installed model is plain files; the packaged one is packed into scripts.
 const readModel = realm ? (path) => readFileSync(join(model, path)) : (path) => readModelAsset(model, path)
 if (realm ? !existsSync(join(model, 'index.json')) : !hasModelAssets(model)) { console.error('Usage: node tooling/check-3d-match.mjs [--realm <realm with an installed model>] [--outlines <facilities.geojson>] [--code HIL,HG]'); process.exit(2) }

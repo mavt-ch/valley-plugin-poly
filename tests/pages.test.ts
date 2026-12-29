@@ -171,6 +171,14 @@ describe('Poly pages as Valley surfaces', () => {
     await expect(restore({ page: SUBJECT, folder: '../x' }, SUBJECT)).rejects.toThrow()
   })
 
+  it('leaves the sidebar on its feature when a bookmark\'s own is hidden there', async () => {
+    const { restore, settings } = harness({ mode: 'campus', hiddenTabs: ['news'], newsFeed: '' })
+    await restore({ page: 'news', feed: 'media' }, 'news')
+    await settle()
+    // The Building and 3D city tabs in Properties follow the saved feature, so it must be one the sidebar can show.
+    expect(settings).toMatchObject({ mode: 'campus', newsFeed: 'media' })
+  })
+
   it('opens a bookmark\'s page in a tab without an instance, and Back returns to the page before', async () => {
     const { api, restore, snapshot, showPlace, folders } = harness({ mode: 'menu' })
     titleTab(api, 'Menu plan')

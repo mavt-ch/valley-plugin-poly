@@ -12,7 +12,7 @@ import { folderOf, isPolyboxInstance, isSharePath, subjectOf } from './polybox/m
 import { pageOf, showRoot, subscribeRoot } from './root'
 import { shownOf } from './shown'
 import { forgetTitle, subscribeTitles, titleOfTab } from './titles'
-import { MODES, MODE_ICONS, modeTitleKey, type Mode } from './views'
+import { MODES, MODE_ICONS, hiddenTabsOf, modeTitleKey, type Mode } from './views'
 
 /** The feature a page belongs to (the same choice as `Page`). */
 export const featureOf = (page: string): Mode =>
@@ -124,7 +124,8 @@ export function registerPages(api: ValleyPluginApi, t: (key: string) => string, 
       if (options?.background) return
       const feature = featureOf(state.page)
       const set = (key: string, value: string) => { if (api.settings.get()[key] !== value) void api.settings.set(key, value) }
-      set('mode', feature)
+      // A hidden feature is not one the sidebar can stand on.
+      if (!hiddenTabsOf(api.settings.get().hiddenTabs).includes(feature)) set('mode', feature)
       if (feature === 'campus') {
         const building = textOf(state.building)
         shown.choose({ building, level: textOf(state.level) })
