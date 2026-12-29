@@ -34,6 +34,6 @@ The **ETH News** tab reads ETH's four feeds, **News**, **Blog**, **Globe** and *
 
 - **Online services.** Poly reads public services from its backend, without an account: ETH's gastronomy service (`idapps.ethz.ch`), the UZH menus on `app.food2050.ch` with pictures from `storage.googleapis.com`, timetables from `transport.opendata.ch`, ETH's campus-map services (`arcgis-prd-web.ethz.ch`), base-map tiles from `server.arcgisonline.com`, ETH News from `ethz.ch` and your shares from `polybox.ethz.ch`.
 - **Settings.** Favorite places, the tab order, your Polybox links and folders and the saved articles are kept in Poly's settings in the realm. A Polybox password is kept encrypted in Valley's credential store for that share only.
-- **Files.** Opened and synced Polybox files go to the realm's `.valley/plugins/data/poly/polybox/<share>/`; removing a subject removes them. The 3D city model ships with the plugin.
+- **Files.** Opened and synced Polybox files go to the realm's `.valley/plugins/data/mavt.poly/polybox/<share>/`; removing a subject removes them. The 3D city model ships with the plugin.
 
 [repository]: https://github.com/mavt-ch/valley-plugin-poly

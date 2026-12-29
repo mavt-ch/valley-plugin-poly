@@ -14,7 +14,6 @@ export const SKELETON_CSS = `
 .poly-skel-row .poly-place-name, .poly-skel-row .poly-place-meta { display: flex; align-items: center; height: 1.35em; }
 .poly-card.poly-skel-card .poly-card-body { gap: 8px; }
 .poly-skel-heading { padding: 6px 2px 12px; }
-.poly-page-title > .poly-skel { margin: 0 auto; }
 .elink-row .poly-skel { height: 12px; }
 .elink-row .poly-skel.badge { width: 22px; height: 20px; border-radius: 3px; }
 .elink-row .poly-skel:last-child { justify-self: end; }

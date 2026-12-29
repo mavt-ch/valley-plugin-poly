@@ -1,6 +1,7 @@
 import { api } from './runtime'
 import { campusText } from './localization'
 import { isCampusInstance, openCampus } from '../campus/store'
+import { pageOf } from '../root'
 import { isTileIndex, type TileIndex } from './tileFormat'
 import { ModelAssetMissing, readPackagedModelFile } from './modelAssets'
 import { uiText } from './localization'
@@ -152,5 +153,5 @@ export function flyTo(east: number, north: number, distance: number): void {
   update({ flyTarget: { east, north, distance }, flyRequest: state.flyRequest + 1 })
   if (api.settings.get().campusView !== '3d') void api.settings.set('campusView', '3d')
   const tab = api.getState().activePluginTab
-  if (tab?.pluginId !== api.pluginId || !isCampusInstance(tab.instanceId)) openCampus(campusText('title'))
+  if (tab?.pluginId !== api.pluginId || !isCampusInstance(pageOf(tab.instanceId))) openCampus(campusText('title'))
 }

@@ -2,8 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ComponentType } from 'react'
 import { createMockValleyApi } from '@valley/plugin-testkit'
-import { hiddenTabsOf, mergeTabOrder, moveTab, registerPolyViews, tabOrderOf } from '../src/views'
-import { registerSettings } from '../src/settings'
+import { hiddenTabsOf, mergeTabOrder, moveTab, createPolyViews, tabOrderOf } from '../src/views'
+import { createSettings } from '../src/settings'
+import { barOf } from '../src/header'
+import { action, actionIds, fillOf, press } from './header'
 import { initRuntime } from '../src/city/runtime'
 import { parseEthFacilities, parseEthWeek, parseUzhOutlet, parseUzhOutlets, parseUzhWeek, ethCampus, uzhLocation, today, mondayOf } from '../src/model'
 import { DISH_IMAGE, ETH_FACILITIES, ETH_ROTAS, ETH_ROTAS_DE, UZH_LUNCH, UZH_ORG, UZH_OUTLET } from './fixtures'
@@ -32,7 +34,6 @@ function harness(settings: Record<string, unknown> = {}, view = 'poly.panel', pr
   const mock = createMockValleyApi()
   const api = mock.api
   const listeners = new Set<() => void>()
-  const views = new Map<string, ComponentType<Record<string, unknown>>>()
   const calls: [string, Record<string, unknown>][] = []
   const facilities = parseEthFacilities(ETH_FACILITIES).filter(facility => ethCampus(facility) !== null)
   const outlets = parseUzhOutlets(UZH_ORG)
@@ -62,7 +63,6 @@ function harness(settings: Record<string, unknown> = {}, view = 'poly.panel', pr
   const open = vi.fn(async () => true)
   api.links.open = open as unknown as typeof api.links.open
   api.getState = (() => ({ activePluginTab: null })) as unknown as typeof api.getState
-  api.registerView = vi.fn((key: string, view: ComponentType<Record<string, unknown>>) => { views.set(key, view) }) as unknown as typeof api.registerView
   const openMainTab = vi.fn()
   api.workspace.openMainTab = openMainTab as unknown as typeof api.workspace.openMainTab
   const setTitle = vi.fn()
@@ -71,10 +71,10 @@ function harness(settings: Record<string, unknown> = {}, view = 'poly.panel', pr
   api.ui.hasModKey = (() => mod) as typeof api.ui.hasModKey
   initRuntime(api)
   resetCampus()
-  const { Info } = registerPolyViews(api, { t })
-  registerSettings(api, t)
-  const { container } = render(api.React.createElement(views.get(view)!, props))
-  return { api, Info, calls, settings, open, openMainTab, setTitle, menu, container, setMod: (value: boolean) => { mod = value } }
+  const { Panel, Page, Info } = createPolyViews(api, { t })
+  const views: Record<string, ComponentType<never>> = { 'poly.panel': Panel, 'poly.page': Page, 'poly.settings': createSettings(api, t) }
+  const { container } = render(api.React.createElement(views[view] as ComponentType<Record<string, unknown>>, view === 'poly.page' ? { page: props.instanceId ?? 'menu', ...props } : props))
+  return { api, Panel, Page, Info, calls, settings, open, openMainTab, setTitle, menu, container, setMod: (value: boolean) => { mod = value } }
 }
 
 const tile = (label: RegExp) => screen.getByRole('button', { name: label })
@@ -173,13 +173,13 @@ describe('menu plan panel', () => {
   })
 
   it('marks the place whose page is the focused tab', async () => {
-    const { api } = harness()
+    const { api, Panel } = harness()
     const listeners = new Set<() => void>()
-    let state = { ...api.getState(), activePluginTab: null as null | { pluginId: string; instanceId?: string } }
+    let state ={ ...api.getState(), activePluginTab: null as null | { pluginId: string; instanceId?: string } }
     api.getState = (() => state) as typeof api.getState
     api.subscribe = ((listener: () => void) => { listeners.add(listener); return () => listeners.delete(listener) }) as typeof api.subscribe
     cleanup()
-    render(api.React.createElement((api.registerView as unknown as { mock: { calls: [string, ComponentType][] } }).mock.calls.find(([key]) => key === 'poly.panel')![1]))
+    render(api.React.createElement(Panel))
     await settle()
     expect(document.querySelector('[data-place="eth:1"]')).not.toBeNull()
     expect(document.querySelector('.poly-place.active')).toBeNull()
@@ -325,8 +325,9 @@ describe('menu plan loading', () => {
     const { container } = harness({}, 'poly.page', { instanceId: 'place:eth:1' })
     expect(container.querySelectorAll('.poly-skel-card')).toHaveLength(6)
     expect(container.querySelector('.poly-facts .poly-skel')).not.toBeNull()
-    expect(container.querySelector('h1 .poly-skel')).not.toBeNull()
+    expect(barOf('place:eth:1').title).toBeUndefined()
     await settle()
+    expect(barOf('place:eth:1').title).toBe('Test Hall')
     expect(container.querySelector('.poly-skel')).toBeNull()
   })
 
@@ -340,18 +341,17 @@ describe('menu plan loading', () => {
 
 describe('menu plan tab', () => {
   it('opens a place under its name, never under the feature\'s name first', async () => {
-    const { api, container, setTitle } = harness()
+    const { api, container, setTitle, Page } = harness()
     await settle()
     fireEvent.click(place(container, 'eth:1')!)
     setTitle.mockClear()
-    const Page = (api.registerView as unknown as { mock: { calls: [string, ComponentType<Record<string, unknown>>][] } }).mock.calls.find(([key]) => key === 'poly.page')![1]
-    const page = render(api.React.createElement(Page, { instanceId: 'place:eth:1' }))
-    expect(page.container.querySelector('h1')!.textContent).toBe('Test Hall')
+    render(api.React.createElement(Page, { instanceId: 'place:eth:1', page: 'place:eth:1' }))
+    expect(barOf('place:eth:1').title).toBe('Test Hall')
     await settle()
     expect(setTitle.mock.calls.map(call => call[0])).toEqual(['Test Hall'])
     // A place opened without its name known keeps the tab's own name until it is read.
     setTitle.mockClear()
-    render(api.React.createElement(Page, { instanceId: 'place:eth:2' }))
+    render(api.React.createElement(Page, { instanceId: 'place:eth:2', page: 'place:eth:2' }))
     await settle()
     expect(setTitle.mock.calls.map(call => call[0])).not.toContain('Menu plan')
   })
@@ -362,7 +362,7 @@ describe('Info', () => {
   it('shows the open place\'s facts, the overview\'s, the timetable\'s or the building\'s', async () => {
     const { api, Info, settings } = harness({ campus: 'hoengg' })
     await settle()
-    const info = async (instanceId?: string) => { const view = render(api.React.createElement(Info, { instanceId })); await settle(); return facts(view.container) }
+    const info = async (page: string) => { const view = render(api.React.createElement(Info, { page }));await settle(); return facts(view.container) }
     expect(await info('place:eth:1')).toMatchObject({ place: 'Test Hall', campus: 'ETH Hönggerberg', location: 'HXX E 1', day: 'Wednesday, November 25, 2026', meal: 'Lunch', hours: 'Open now · 11:00–20:00', serving: '11:00–13:30', menus: '2' })
     expect(await info('menu')).toEqual({ campus: 'ETH Hönggerberg', day: 'Wednesday, November 25, 2026', meal: 'Lunch', places: '1', menus: '2' })
     settings.building = 'HG'
@@ -376,15 +376,12 @@ describe('menu plan page', () => {
     const { calls, setTitle, container } = harness({}, 'poly.page', { instanceId: 'place:eth:1' })
     await settle()
     expect(setTitle).toHaveBeenLastCalledWith('Test Hall', 'place:eth:1')
-    const head = container.querySelector('.poly-page-head')!
-    expect(head.querySelector('h1')!.textContent).toBe('Test Hall')
-    expect(head.textContent).toBe('Test Hall')
-    expect([...head.querySelectorAll('button')].map(button => button.getAttribute('aria-label'))).toEqual(['Add Test Hall to favorites', 'Refresh'])
-    expect(screen.getAllByRole('heading')).toHaveLength(1)
+    expect(barOf('place:eth:1')).toMatchObject({ title: 'Test Hall', actions: [{ id: 'star', label: 'Add Test Hall to favorites' }, { id: 'refresh', label: 'Refresh' }] })
+    expect(screen.queryAllByRole('heading')).toHaveLength(0)
     const facts = container.querySelector('.poly-page > .poly-bar.poly-facts')!
     expect(facts.textContent).toBe('HXX E 1Open now · 11:00–20:00Lunch 11:00–13:302 menus')
     expect(facts.closest('.poly-list')).toBeNull()
-    expect(container.querySelectorAll('.poly-page > .poly-bar')).toHaveLength(2)
+    expect(container.querySelectorAll('.poly-page > .poly-bar')).toHaveLength(1)
     expect(screen.queryByText(/November 25/)).toBeNull()
     const picture = screen.getByAltText('Lentil curry') as HTMLImageElement
     expect(picture.src).toBe(`data:image/jpeg;base64,${btoa('https://idapps.ethz.ch/cookpit-pub-services/v1/images/5001?client-id=ethz-wcms')}`)
@@ -401,12 +398,15 @@ describe('menu plan page', () => {
     expect(screen.getAllByText('Lactose-free')).toHaveLength(2)
   })
 
-  it('stars the place from its page bar', async () => {
+  it('stars the place from its page\'s header', async () => {
     const { settings } = harness({ favorites: ['eth:2'] }, 'poly.page', { instanceId: 'place:eth:1' })
     await settle()
-    fireEvent.click(screen.getByRole('button', { name: 'Add Test Hall to favorites' }))
+    expect(fillOf('star', 'place:eth:1')).toBe('none')
+    await press('star', 'place:eth:1')
     expect(settings.favorites).toEqual(['eth:2', 'eth:1'])
-    fireEvent.click(screen.getByRole('button', { name: 'Remove Test Hall from favorites' }))
+    expect(action('star', 'place:eth:1')).toMatchObject({ label: 'Remove Test Hall from favorites', pressed: true })
+    expect(fillOf('star', 'place:eth:1')).toBe('black')
+    await press('star', 'place:eth:1')
     expect(settings.favorites).toEqual(['eth:2'])
   })
 
@@ -476,7 +476,7 @@ describe('menu plan page', () => {
     const { calls } = harness({}, 'poly.page', { instanceId: `place:uzh:${MENSA}` })
     await settle()
     expect(calls.filter(([name]) => name === 'uzh.week').map(([, input]) => [input.path, input.background])).toEqual([[MENSA, undefined]])
-    expect(screen.getByRole('heading', { name: 'Obere Mensa' })).toBeTruthy()
+    expect(barOf(`place:uzh:${MENSA}`).title).toBe('Obere Mensa')
     expect(calls.some(([name, input]) => name === 'uzh.dish' && String(input.url).endsWith('/lunch,menu-1/2026-11-25'))).toBe(true)
     expect((screen.getByAltText('COUSCOUS BOWL') as HTMLImageElement).src).toBe(`data:image/jpeg;base64,${btoa(DISH_IMAGE)}`)
     expect(screen.getByText('CHF 6.10 / 9.00')).toBeTruthy()
@@ -486,7 +486,8 @@ describe('menu plan page', () => {
     const { setTitle, openMainTab, container } = harness({ campus: 'eth' }, 'poly.page')
     await settle()
     expect(setTitle).toHaveBeenLastCalledWith('Menu plan', undefined)
-    expect(screen.getByRole('heading', { name: 'ETH Zentrum' })).toBeTruthy()
+    expect(barOf(undefined).title).toBe('ETH Zentrum')
+    expect(actionIds()).toEqual(['refresh'])
     expect(screen.getByText('Tofu bowl')).toBeTruthy()
     fireEvent.click(container.querySelector('[data-place="eth:2"] .poly-place-link')!)
     expect(openMainTab).toHaveBeenCalledWith({ instanceId: 'place:eth:2', title: 'City Bar', newTab: false })
@@ -495,7 +496,7 @@ describe('menu plan page', () => {
   it('refreshes past the cache', async () => {
     const { calls } = harness({}, 'poly.page', { instanceId: 'place:eth:1' })
     await settle()
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+    await press('refresh', 'place:eth:1')
     await settle()
     expect(calls.at(-1)?.[1].fresh).toBe(true)
   })
@@ -659,9 +660,8 @@ describe('campus map tab', () => {
     const { container, calls, settings } = harness({ building: 'HG' }, 'poly.page', { instanceId: 'campus' })
     await settle()
     expect(container.querySelector('.poly-campus-page .poly-map-stage')).not.toBeNull()
-    expect(container.querySelector('.poly-page-title')?.textContent).toBe('HG · Rämistrasse 101, 8092 Zürich')
-    // The page's bar names the building only; Search | 3D | Map live in the sidebar's box.
-    expect(container.querySelector('.poly-page-head button')).toBeNull()
+    // The header names the building only (src/pages.ts); Search | 3D | Map live in the sidebar's box.
+    expect(barOf('campus')).toEqual({})
     // Map's round controls: zoom in, zoom out and the 2D/3D switch, which names the view it switches to.
     expect([...container.querySelectorAll('.poly-map-controls button')].map(button => button.getAttribute('aria-label'))).toEqual(['Zoom in', 'Zoom out', 'Show in 3D'])
     expect(container.querySelector('.poly-map-controls [data-view="3d"]')?.textContent).toBe('3D')
@@ -698,7 +698,6 @@ describe('campus map tab', () => {
     expect(settings.showGround).toBe(false)
     expect(container.querySelector('.poly-campus-page .z3d-stage')).not.toBeNull()
     expect(container.querySelector('.poly-map-stage')).toBeNull()
-    expect(container.querySelector('.poly-page-title')?.textContent).toBe('Campus map')
     expect(logged.flat().join(' ')).toContain('Error creating WebGL context')
   })
 

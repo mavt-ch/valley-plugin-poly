@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { createMockValleyApi } from '@valley/plugin-testkit'
 import { createElinkViews, elinkDateOf, nextWeekday } from '../src/elink/views'
 import { elinkDay } from '../src/elink/model'
+import { barOf } from '../src/header'
 import { HB_BOARD, HOENGG_PAGE_1, HOENGG_PAGE_2, SATURDAY_BOARD, ZENTRUM_BOARD } from './elink-fixtures'
 import en from '../locales/en.json'
 
@@ -102,7 +103,7 @@ describe('eLink views', () => {
   it('shows every departure of the day per direction on the page, with arrival, the next one marked', async () => {
     const { container } = harness('page', new Date(2026, 10, 26, 8, 5))
     await settle()
-    expect(container.querySelector('.poly-page-title')!.textContent).toBe('eLink · Thursday, November 26, 2026')
+    expect(barOf('elink')).toMatchObject({ title: 'eLink · Thursday, November 26, 2026', actions: [{ id: 'refresh' }] })
     const column = direction(container, 'toHoengg')!
     expect(column.querySelector('.elink-route')!.textContent).toBe('ETH/Universitätsspital · Haldenegg · ETH Hönggerberg')
     expect(rows(column)[2]).toEqual(['E', 'ETH Hönggerberg', '08:15', '→ 08:29', "10'"])

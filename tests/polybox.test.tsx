@@ -3,6 +3,8 @@ import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { createMockValleyApi } from '@valley/plugin-testkit'
 import { createPolyboxViews } from '../src/polybox/views'
 import { SYNC_EVENT, SYNC_IDLE, isSharePath, keptPath, linksOf, normalizeUrl, parsePasted, shareDavUrl, shareTitle, shareToken, sortFiles, subjectInstance, subjectOf, type PolyboxFile, type SyncStatus } from '../src/polybox/model'
+import { barOf } from '../src/header'
+import { action, actionIds, press } from './header'
 import en from '../locales/en.json'
 
 const t = (key: string) => (en as Record<string, string>)[key] ?? key
@@ -38,7 +40,7 @@ function harness(view: 'panel' | 'page', settings: Record<string, unknown> = {},
     if (name === 'polybox.list') await backend.hold
     if (name === 'polybox.list' && backend.offline) throw new Error('networkError')
     if (name === 'polybox.list') return input.path === 'Übungsstunden' ? LESSONS : ROOT
-    if (name === 'polybox.keep') return `.valley/plugins/data/poly/polybox/${input.token}/${input.path}`
+    if (name === 'polybox.keep') return `.valley/plugins/data/mavt.poly/polybox/${input.token}/${input.path}`
     if (name === 'polybox.reveal') return null
     if (name === 'polybox.forget') return 0
     throw new Error('serviceError')
@@ -60,13 +62,10 @@ function harness(view: 'panel' | 'page', settings: Record<string, unknown> = {},
   api.links.open = open as unknown as typeof api.links.open
   const openFile = vi.fn()
   api.workspace.openFile = openFile as unknown as typeof api.workspace.openFile
-  const goBack = vi.fn(), goForward = vi.fn()
-  api.workspace.goBack = goBack as unknown as typeof api.workspace.goBack
-  api.workspace.goForward = goForward as unknown as typeof api.workspace.goForward
   const system = vi.fn(), finder = vi.fn(), inFiles = vi.fn()
   const ownData = vi.fn(async () => ({ status: 'opened' as const }))
   api.files.openOwnData = ownData as unknown as typeof api.files.openOwnData
-  Object.defineProperty(api, 'pluginId', { value: 'poly', configurable: true })
+  Object.defineProperty(api, 'pluginId', { value: 'mavt.poly', configurable: true })
   api.files.openWithDefaultApp = system as unknown as typeof api.files.openWithDefaultApp
   api.files.revealInFinder = finder as unknown as typeof api.files.revealInFinder
   api.files.revealLabel = (() => 'Show in Finder') as typeof api.files.revealLabel
@@ -74,10 +73,8 @@ function harness(view: 'panel' | 'page', settings: Record<string, unknown> = {},
   const copy = vi.fn(async () => undefined)
   api.ui.writeClipboardText = copy as unknown as typeof api.ui.writeClipboardText
   const views = createPolyboxViews(api, t)
-  let controller: { canGoBack: boolean; canGoForward: boolean; goBack(): void; goForward(): void } | null = null
-  const navigation = { setController: (next: typeof controller) => { controller = next } }
-  const { container, unmount } = render(api.React.createElement(view === 'panel' ? views.PolyboxPanelBody : views.PolyboxPage, { instanceId, navigation } as never))
-  return { api, views, pages: views.pages, backend, emit, unmount, copy, settings, calls, open, openFile, system, finder, inFiles, ownData, goBack, controller: () => controller, openMainTab, setTitle, menus, container, choose: (id: string | null) => { choice = id } }
+  const { container, unmount } = render(view === 'panel' ? api.React.createElement(views.PolyboxPanelBody) : api.React.createElement(views.PolyboxPage, { instanceId, page: instanceId ?? 'polybox' }))
+  return { api, views, pages: views.pages, backend, emit, unmount, copy, settings, calls, open, openFile, system, finder, inFiles, ownData, openMainTab, setTitle, menus, container, choose: (id: string | null) => { choice = id } }
 }
 const paste = (target: Element, text: string) => fireEvent.paste(target, { clipboardData: { getData: (type: string) => type === 'text/plain' ? text : '' } })
 
@@ -161,7 +158,7 @@ describe('Polybox sidebar', () => {
 
 describe('Polybox page', () => {
   it('lists the share\'s folders first, opens a folder in place and a file in Valley\'s viewer', async () => {
-    const { container, calls, open, openFile, system, ownData, setTitle } = harness('page', { polyboxLinks: [{ name: 'Analysis I', url: SHARE }] }, 'polybox:AbCdEf1234567')
+    const { container, calls, open, openFile, system, ownData, setTitle, pages } = harness('page', { polyboxLinks: [{ name: 'Analysis I', url: SHARE }] }, 'polybox:AbCdEf1234567')
     await settle()
     expect(setTitle).toHaveBeenCalledWith('Analysis I', 'polybox:AbCdEf1234567')
     expect(calls.at(-1)).toEqual(['polybox.list', { token: 'AbCdEf1234567', path: '', fresh: false }])
@@ -187,11 +184,10 @@ describe('Polybox page', () => {
     fireEvent.click(container.querySelector('[data-path="Übungsstunden"]')!)
     await settle()
     expect(names()).toEqual(['Lektion 01.pdf'])
-    expect([...container.querySelectorAll('.pbx-crumb')].map(crumb => crumb.textContent)).toEqual(['', 'Übungsstunden'])
-    fireEvent.click(container.querySelector('.pbx-crumb')!)
+    act(() => pages.showFolder('AbCdEf1234567', ''))
     await settle()
     expect(names()).toEqual(['Übungsstunden', 'Serie 2.pdf', 'Serie 10.pdf'])
-    fireEvent.click(container.querySelector('button[aria-label="Refresh"]')!)
+    await press('refresh', 'polybox:AbCdEf1234567')
     await settle()
     expect(calls.at(-1)?.[1].fresh).toBe(true)
   })
@@ -207,7 +203,7 @@ describe('Polybox page', () => {
     expect(calls.at(-1)).toEqual(['polybox.reveal', { token: 'AbCdEf1234567', path: 'Serie 2.pdf', size: 104601, modified: '2026-09-23T16:18:49.000Z' }])
     expect(finder).not.toHaveBeenCalled()
     choose('system'); fireEvent.contextMenu(row()); await settle()
-    expect(system).toHaveBeenLastCalledWith('.valley/plugins/data/poly/polybox/AbCdEf1234567/Serie 2.pdf')
+    expect(system).toHaveBeenLastCalledWith('.valley/plugins/data/mavt.poly/polybox/AbCdEf1234567/Serie 2.pdf')
     choose('tab'); fireEvent.contextMenu(row()); await settle()
     expect(ownData).toHaveBeenLastCalledWith('polybox/AbCdEf1234567/Serie 2.pdf', { newTab: true, title: 'Serie 2.pdf', link: { instanceId: 'polybox:AbCdEf1234567', state: { page: 'polybox:AbCdEf1234567', folder: '', file: 'Serie 2.pdf' } }, crumbs: [{ label: 'Analysis I', link: { instanceId: 'polybox:AbCdEf1234567', state: { page: 'polybox:AbCdEf1234567', folder: '' } } }] })
     choose('website'); fireEvent.contextMenu(row()); await settle()
@@ -284,7 +280,7 @@ describe('Polybox page', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {
       const { api, views, container, calls } = harness('page', { polyboxLinks: [{ name: 'Analysis I', url: SHARE }] }, 'polybox:AbCdEf1234567')
-      const panel = render(api.React.createElement(views.PolyboxInfo, { instanceId: 'polybox:AbCdEf1234567' }))
+      const panel = render(api.React.createElement(views.PolyboxInfo, { page: 'polybox:AbCdEf1234567' }))
       await settle()
       expect(panel.container.querySelector('[data-info="subject"]')?.textContent).toContain('Analysis I')
       fireEvent.click(container.querySelector('[data-path="Serie 2.pdf"]')!)
@@ -318,7 +314,7 @@ describe('Polybox page', () => {
   it('asks before previewing a file above 100 MB', async () => {
     const big: PolyboxFile = { name: 'Lecture.mp4', path: 'Lecture.mp4', isFolder: false, size: 250_000_000, modified: '2026-11-26T14:55:14.000Z', type: 'video/mp4', url: dav('Lecture.mp4') }
     const { api, views, container, calls } = harness('page', { polyboxLinks: [{ name: 'Analysis I', url: SHARE, sync: true }] }, 'polybox:AbCdEf1234567', undefined, { offline: true, saved: { '': [big] } })
-    const panel = render(api.React.createElement(views.PolyboxInfo, { instanceId: 'polybox:AbCdEf1234567' }))
+    const panel = render(api.React.createElement(views.PolyboxInfo, { page: 'polybox:AbCdEf1234567' }))
     await settle()
     fireEvent.click(container.querySelector('[data-path="Lecture.mp4"]')!)
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 260)) })
@@ -331,41 +327,46 @@ describe('Polybox page', () => {
     expect(panel.container.querySelector('[data-own-data-preview]')?.getAttribute('data-own-data-preview')).toBe('polybox/AbCdEf1234567/Lecture.mp4')
   })
 
-  it('steps back and forward through the folders with the host\'s back and forward', async () => {
-    const { container, controller, goBack } = harness('page', { polyboxLinks: [{ name: 'Analysis I', url: SHARE }] }, 'polybox:AbCdEf1234567')
+  it('shows the folder it is told to, keeps it when the page opens again and forgets a removed subject', async () => {
+    const { api, container, views, pages, settings, unmount } = harness('page', { polyboxLinks: [{ name: 'Analysis I', url: SHARE }] }, 'polybox:AbCdEf1234567')
+    const heard = vi.fn()
+    const off = pages.subscribe(heard)
     await settle()
-    const names = () => [...container.querySelectorAll('.pbx-file-name')].map(name => name.textContent)
-    expect(controller()).toMatchObject({ canGoBack: false, canGoForward: false })
+    const names = (root: Element = container) => [...root.querySelectorAll('.pbx-file-name')].map(name => name.textContent)
+    expect([pages.pathOf('AbCdEf1234567'), pages.nameOf('AbCdEf1234567')]).toEqual(['', 'Analysis I'])
+    heard.mockClear()
     fireEvent.click(container.querySelector('[data-path="Übungsstunden"]')!)
+    expect(pages.pathOf('AbCdEf1234567')).toBe('Übungsstunden')
+    expect(heard).toHaveBeenCalled()
     await settle()
     expect(names()).toEqual(['Lektion 01.pdf'])
-    expect(controller()).toMatchObject({ canGoBack: true, canGoForward: false })
-    act(() => controller()!.goBack())
+    // Two quick steps end where the last one says.
+    act(() => { pages.showFolder('AbCdEf1234567', ''); pages.showFolder('AbCdEf1234567', 'Übungsstunden'); pages.showFolder('AbCdEf1234567', '') })
     await settle()
     expect(names()).toEqual(['Übungsstunden', 'Serie 2.pdf', 'Serie 10.pdf'])
-    expect(controller()).toMatchObject({ canGoBack: false, canGoForward: true })
-    act(() => controller()!.goForward())
+    act(() => pages.showFolder('AbCdEf1234567', 'Übungsstunden'))
+    unmount()
+    const again = render(api.React.createElement(views.PolyboxPage, { instanceId: 'polybox:AbCdEf1234567', page: 'polybox:AbCdEf1234567' }))
     await settle()
-    expect(names()).toEqual(['Lektion 01.pdf'])
-    // A stale copy of the root controller still steps the newest trail; at the top folder the tab's own history takes over.
-    act(() => controller()!.goBack())
-    await settle()
-    expect(names()).toEqual(['Übungsstunden', 'Serie 2.pdf', 'Serie 10.pdf'])
-    act(() => controller()!.goBack())
-    expect(goBack).toHaveBeenCalledOnce()
+    expect(names(again.container)).toEqual(['Lektion 01.pdf'])
+    expect([pages.removed('AbCdEf1234567'), pages.removed('ZyXwVu9876543')]).toEqual([false, false])
+    await act(async () => { await api.settings.set('polyboxLinks', []) })
+    expect(settings.polyboxLinks).toEqual([])
+    expect(pages.removed('AbCdEf1234567')).toBe(true)
+    off()
   })
 
-  it('names the subject with a copy-link button, shows the path from "/", titles the columns and switches between list and grid', async () => {
-    const { container, settings, copy } = harness('page', { polyboxLinks: [{ name: 'Analysis I', url: SHARE }] }, 'polybox:AbCdEf1234567')
+  it('names the subject with a copy-link button, titles the columns and switches between list and grid', async () => {
+    const page = 'polybox:AbCdEf1234567'
+    const { container, settings, copy } = harness('page', { polyboxLinks: [{ name: 'Analysis I', url: SHARE }] }, page)
     await settle()
-    expect(container.querySelector('.poly-page-title')?.textContent).toBe('Analysis I')
-    expect(container.querySelector('.poly-page-head button[aria-label="Open in Polybox"]')).toBeNull()
-    fireEvent.click(container.querySelector('button[aria-label="Copy link"]')!)
+    expect(barOf(page).title).toBeUndefined()
+    expect(actionIds(page)).toEqual(['view', 'sync', 'copy', 'refresh'])
+    expect(action('copy', page)?.label).toBe('Copy link')
+    await press('copy', page)
     await settle()
     expect(copy).toHaveBeenLastCalledWith(SHARE)
-    expect(container.querySelector('button[aria-label="Link copied"]')).not.toBeNull()
-    expect(container.querySelector('.pbx-crumb.root svg')).not.toBeNull()
-    expect(container.querySelector('.pbx-crumb.root')?.getAttribute('aria-label')).toBe('Analysis I')
+    expect(action('copy', page)?.label).toBe('Link copied')
     expect([...container.querySelectorAll('.pbx-col')].map(col => col.textContent)).toEqual(['Name', 'Date created', 'Date modified', 'Size'])
     const names = () => [...container.querySelectorAll('.pbx-file-name')].map(name => name.textContent)
     expect(container.querySelector('.pbx-col.name')?.getAttribute('aria-sort')).toBe('ascending')
@@ -386,7 +387,8 @@ describe('Polybox page', () => {
     expect(container.querySelector('[data-path="Serie 10.pdf"] .pbx-file-date.created')?.textContent).toBe('Nov 20, 2026')
     expect(container.querySelector('[data-path="Serie 10.pdf"] .pbx-file-date.modified')?.textContent).toBe('Nov 26, 2026')
     expect(container.querySelectorAll('.pbx-file')).toHaveLength(3)
-    fireEvent.click(container.querySelector('button[aria-label="Show as grid"]')!)
+    expect(action('view', page)).toMatchObject({ label: 'Show as grid', pressed: false })
+    await press('view', page)
     await settle()
     expect(settings.polyboxView).toBe('grid')
     expect(container.querySelector('.pbx-columns')).toBeNull()
@@ -395,9 +397,9 @@ describe('Polybox page', () => {
     expect(container.querySelector('.pbx-tile.folder svg')?.getAttribute('viewBox')).toBe('0 0 512 512')
     fireEvent.click(container.querySelector('[data-path="Übungsstunden"]')!)
     await settle()
-    expect([...container.querySelectorAll('.pbx-crumbs > *')].map(crumb => crumb.textContent)).toEqual(['', 'Übungsstunden'])
     expect([...container.querySelectorAll('.pbx-tile-name')].map(name => name.textContent)).toEqual(['Lektion 01.pdf'])
-    fireEvent.click(container.querySelector('button[aria-label="Show as list"]')!)
+    expect(action('view', page)).toMatchObject({ label: 'Show as list', pressed: true })
+    await press('view', page)
     await settle()
     expect(settings.polyboxView).toBe('list')
     expect(container.querySelectorAll('.pbx-file')).toHaveLength(1)
@@ -506,44 +508,44 @@ describe('Polybox page', () => {
 describe('Polybox download and sync', () => {
   const SYNCED = { polyboxLinks: [{ name: 'Analysis I', url: SHARE, sync: true }] }
   const names = (container: Element) => [...container.querySelectorAll('.pbx-file-name')].map(name => name.textContent)
-  const button = (container: Element) => container.querySelector<HTMLButtonElement>('.pbx-sync')!
+  const PAGE = 'polybox:AbCdEf1234567'
+  const button = () => action('sync', PAGE)!
   const asked = (calls: [string, Record<string, unknown>][], name: string) => calls.filter(([called]) => called === name).map(([, input]) => input)
 
   it('turns the download on with a click, shows how far it is, and offers Sync now and Stop syncing', async () => {
-    const { container, settings, calls, backend, emit, menus, choose } = harness('page', { polyboxLinks: [{ name: 'Analysis I', url: SHARE, folder: 'f-aaaaaaaa' }] }, 'polybox:AbCdEf1234567')
+    const { api, settings, calls, backend, emit, menus, choose } = harness('page', { polyboxLinks: [{ name: 'Analysis I', url: SHARE, folder: 'f-aaaaaaaa' }] }, PAGE)
     await settle()
     expect(asked(calls, 'polybox.sync')).toEqual([])
     expect(asked(calls, 'polybox.saved')).toEqual([])
-    expect(button(container).getAttribute('aria-label')).toBe('Download and sync')
-    expect([...container.querySelectorAll('.poly-page-head .poly-icon-btn')].map(element => element.className.split(' ')[1] ?? '')).toEqual(['', 'pbx-sync', 'pbx-copy', ''])
+    expect(button()).toMatchObject({ label: 'Download and sync', pressed: false, menu: false })
     backend.status = { ...SYNC_IDLE, state: 'running' }
-    fireEvent.click(button(container))
+    await press('sync', PAGE)
     await settle()
     expect(settings.polyboxLinks).toEqual([{ name: 'Analysis I', url: SHARE, folder: 'f-aaaaaaaa', sync: true }])
     expect(asked(calls, 'polybox.sync')).toEqual([{ token: 'AbCdEf1234567' }])
-    expect(container.querySelector('.pbx-progress')).toBeNull()
+    expect(barOf(PAGE).status).toBeUndefined()
     emit({ state: 'running', done: 3, total: 12, bytes: 2_000_000, totalBytes: 8_000_000 })
-    expect(container.querySelector('.pbx-progress')?.textContent).toBe('3 of 12 files, 2 MB of 8 MB')
-    expect(container.querySelector<HTMLElement>('.pbx-progress-line')!.style.width).toBe('25%')
-    expect(button(container).title).toBe('3 of 12 files, 2 MB of 8 MB')
+    expect(barOf(PAGE).status).toEqual({ text: '3 of 12 files, 2 MB of 8 MB', progress: 0.25, tone: 'busy' })
+    expect(button().label).toBe('3 of 12 files, 2 MB of 8 MB')
     emit({ state: 'done', done: 12, total: 12, bytes: 8_000_000, totalBytes: 8_000_000, at: new Date().toISOString() })
-    expect(container.querySelector('.pbx-progress')).toBeNull()
-    expect(button(container).title).toMatch(/^Downloaded, synced /)
-    expect(button(container).className).toContain(' on')
+    expect(barOf(PAGE).status).toBeUndefined()
+    expect(button().label).toMatch(/^Downloaded, synced /)
+    expect(button()).toMatchObject({ pressed: true, menu: true })
     choose('syncNow')
-    fireEvent.click(button(container))
+    await press('sync', PAGE, { x: 40, y: 30 })
+    expect(api.ui.openMenu).toHaveBeenLastCalledWith(expect.anything(), { x: 40, y: 30 })
     await settle()
     expect(menus.at(-1)?.map(item => item.label)).toEqual(['Sync now', 'Stop syncing'])
     expect(asked(calls, 'polybox.sync')).toEqual([{ token: 'AbCdEf1234567' }, { token: 'AbCdEf1234567' }])
     choose('unsync')
-    fireEvent.click(button(container))
+    await press('sync', PAGE)
     await settle()
     expect(settings.polyboxLinks).toEqual([{ name: 'Analysis I', url: SHARE, folder: 'f-aaaaaaaa' }])
     expect(asked(calls, 'polybox.unsync')).toEqual([{ token: 'AbCdEf1234567' }])
-    expect(button(container).getAttribute('aria-label')).toBe('Download and sync')
+    expect(button().label).toBe('Download and sync')
     // What an ended download still reports changes nothing.
     emit({ state: 'running', done: 1, total: 12 })
-    expect(container.querySelector('.pbx-progress')).toBeNull()
+    expect(barOf(PAGE).status).toBeUndefined()
   })
 
   it('says what could not be downloaded and why a download stopped', async () => {
@@ -553,7 +555,7 @@ describe('Polybox download and sync', () => {
     expect(container.querySelector('.poly-note')?.textContent).toBe('Files that could not be downloaded: 2')
     emit({ state: 'error', error: 'storageError' })
     expect(container.querySelector('.poly-note')?.textContent).toBe('Not synced: The files could not be saved. Check the free space on this computer.')
-    expect(button(container).className).toContain('error')
+    expect(button().danger).toBe(true)
     emit({ state: 'done', at: '2026-12-01T10:00:00.000Z' })
     expect(container.querySelector('.poly-note')).toBeNull()
   })
@@ -575,7 +577,7 @@ describe('Polybox download and sync', () => {
     emit({ state: 'done', at: '2026-12-01T10:20:00.000Z' })
     await settle()
     expect(names(container)).toEqual(['Serie 10.pdf'])
-    fireEvent.click(container.querySelector('button[aria-label="Refresh"]')!)
+    await press('refresh', PAGE)
     await settle()
     expect(asked(calls, 'polybox.sync').at(-1)).toEqual({ token: 'AbCdEf1234567' })
   })
@@ -587,7 +589,7 @@ describe('Polybox download and sync', () => {
     expect(names(container)).toEqual(['Übungsstunden', 'Serie 2.pdf', 'Serie 10.pdf'])
     // Said once, by the listing; the tick stays, since the files are there.
     expect([...container.querySelectorAll('.poly-note')].map(note => note.textContent)).toEqual(['Polybox could not be read. Check the connection; right after a Valley update, restart Valley.'])
-    expect(button(container).className).not.toContain('error')
+    expect(button().danger).toBe(false)
     fireEvent.doubleClick(container.querySelector('[data-path="Serie 2.pdf"]')!)
     await settle()
     expect(ownData).toHaveBeenLastCalledWith('polybox/AbCdEf1234567/Serie 2.pdf', { newTab: false, title: 'Serie 2.pdf', link: { instanceId: 'polybox:AbCdEf1234567', state: { page: 'polybox:AbCdEf1234567', folder: '', file: 'Serie 2.pdf' } }, crumbs: [{ label: 'Analysis I', link: { instanceId: 'polybox:AbCdEf1234567', state: { page: 'polybox:AbCdEf1234567', folder: '' } } }] })

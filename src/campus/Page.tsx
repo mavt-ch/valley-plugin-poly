@@ -5,7 +5,7 @@ import { setColorMode, setShowGround, useCityValue } from '../city/store'
 import { wgs84ToLv95 } from '../city/geo'
 import { loadIsland } from '../island'
 import type { Lv95Polygon, SceneArea } from '../city/scene'
-import { BUILDINGS, addressOf, buildingOf } from './data'
+import { BUILDINGS, buildingOf } from './data'
 import { boundsOf, floorElevations, insidePolygon, roomLabel, type Level, type Outline, type Polygon, type Room, type RoomKind } from './services'
 import { loadLevels, loadOutlines, loadRooms, mapCamera, selectBuilding, selectLevel, setCampusView, setMapCamera, updateCampus, useCampus, useSelection, type CampusState } from './store'
 import type { CampusMap, CampusMapOptions } from './mapIsland'
@@ -218,13 +218,9 @@ export function CampusPage() {
   }, [outline, lv95Outlines, level, rooms, levels, campus.room, building, campus.outlinesStatus])
 
   const modelReady = useCityValue(city => city.status === 'ready')
-  const title = building ? `${building.code} · ${addressOf(building)}` : campusText('title')
   const outside3d = selection.view === '3d' && building && building.city !== 'Zürich'
   return (
     <div className="poly-page poly-campus-page">
-      <div className="poly-bar poly-page-head">
-        <h1 className="poly-page-title" title={title}>{title}</h1>
-      </div>
       <div className="poly-campus-body">
         {selection.view === 'map'
           ? <MapStage outlines={campus.outlines} centres={!campus.outlines?.length} selected={code} rooms={rooms} room={campus.room} focus={framed.current} place={campus.place} />

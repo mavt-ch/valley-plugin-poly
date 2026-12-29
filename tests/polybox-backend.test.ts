@@ -41,7 +41,7 @@ function backend(answer: (request: Request) => { status: number; body: string; h
   const sizeOf = (url: string) => sizes.get(decodeURIComponent(url)) ?? 80490
   const download = vi.fn(async (request: { url: string; maxBytes: number; requestId: string }) => ({ handle: `dl:${request.url}`, name: 'x', size: sizeOf(request.url), sha256: '' }))
   const storage = {
-    open: vi.fn(async (_input: { area: string; path: string }) => ({ handle: 'g1', path: '/realm/.valley/plugins/data/poly/polybox', kind: 'directory', mode: 'write' })),
+    open: vi.fn(async (_input: { area: string; path: string }) => ({ handle: 'g1', path: '/realm/.valley/plugins/data/mavt.poly/polybox', kind: 'directory', mode: 'write' })),
     list: vi.fn(async ({ path }: { path: string }) => {
       const below = path ? `${path}/` : ''
       const entries = new Map<string, { name: string; kind: string; size: number; mtimeMs: number }>()
@@ -111,8 +111,8 @@ describe('Polybox backend', () => {
     const one = `<?xml version="1.0"?><d:multistatus xmlns:d="DAV:"><d:response><d:href>/public.php/dav/files/${TOKEN}/%c3%9cbungen/Serie%201.pdf</d:href><d:propstat><d:prop><d:resourcetype/><d:getcontentlength>80490</d:getcontentlength><d:getlastmodified>Thu, 17 Sep 2026 18:45:41 GMT</d:getlastmodified></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>`
     const { call, requests, writes, realm, download, files, storage } = backend(() => ({ status: 207, body: one }))
     const path = await call<string>('polybox.keep', { token: TOKEN, path: 'Übungen/Serie 1.pdf' })
-    expect(path).toBe(`.valley/plugins/data/poly/polybox/${TOKEN}/Übungen/Serie 1.pdf`)
-    expect(storage.open).toHaveBeenCalledWith({ area: 'metadata', path: 'plugins/data/poly/polybox', kind: 'directory', mode: 'write' })
+    expect(path).toBe(`.valley/plugins/data/mavt.poly/polybox/${TOKEN}/Übungen/Serie 1.pdf`)
+    expect(storage.open).toHaveBeenCalledWith({ area: 'metadata', path: 'plugins/data/mavt.poly/polybox', kind: 'directory', mode: 'write' })
     expect(requests[0]).toMatchObject({ method: 'PROPFIND', url: `https://polybox.ethz.ch/public.php/dav/files/${TOKEN}/%C3%9Cbungen/Serie%201.pdf` })
     expect(download).toHaveBeenCalledWith(expect.objectContaining({ url: `https://polybox.ethz.ch/public.php/dav/files/${TOKEN}/%c3%9cbungen/Serie%201.pdf`, maxBytes: 80490, name: 'polybox.pdf' }))
     expect(['Wie füge ich eine Polybox hinzu?.pdf', 'Links (Kahoot, etc.).md', 'README', 'a.tar.gz'].map(downloadName)).toEqual(['polybox.pdf', 'polybox.md', 'polybox', 'polybox.gz'])
@@ -183,7 +183,7 @@ describe('Polybox backend', () => {
     expect(requests.at(-1)!.credential).toMatchObject({ placement: 'header', name: 'Authorization', prefix: 'Basic ' })
     expect(await call('polybox.title', { token: TOKEN })).toBe('Analysis I & II')
     // Downloads cannot carry a credential, so a password share's file arrives in byte ranges under the host's response limit.
-    expect(await call<string>('polybox.keep', { token: TOKEN, path: 'Serie 1.pdf' })).toBe(`.valley/plugins/data/poly/polybox/${TOKEN}/Serie 1.pdf`)
+    expect(await call<string>('polybox.keep', { token: TOKEN, path: 'Serie 1.pdf' })).toBe(`.valley/plugins/data/mavt.poly/polybox/${TOKEN}/Serie 1.pdf`)
     expect(download).not.toHaveBeenCalled()
     expect(writes).toEqual([`${TOKEN}/Serie 1.pdf = ${3 * 1024 * 1024}`, `${TOKEN}/Serie 1.pdf += ${3 * 1024 * 1024}`, `${TOKEN}/Serie 1.pdf += ${1024 * 1024 + 5}`])
     expect(realm.get(`${TOKEN}/Serie 1.pdf`)).toEqual({ size: pdf.length, mtimeMs: Date.parse('2026-09-17T18:45:41Z') })
@@ -330,7 +330,7 @@ describe('Polybox download and sync', () => {
     expect(course.requests.length - before).toBe(1)
     expect(course.kept()).toEqual(ALL)
     expect(await course.call('polybox.saved', { token: TOKEN, path: 'Serien' })).toHaveLength(3)
-    expect(await course.call('polybox.keep', { token: TOKEN, path: 'Serien/Serie 1.pdf', size: 100, modified: new Date(DAY).toISOString() })).toBe(`.valley/plugins/data/poly/polybox/${TOKEN}/Serien/Serie 1.pdf`)
+    expect(await course.call('polybox.keep', { token: TOKEN, path: 'Serien/Serie 1.pdf', size: 100, modified: new Date(DAY).toISOString() })).toBe(`.valley/plugins/data/mavt.poly/polybox/${TOKEN}/Serien/Serie 1.pdf`)
     await course.sync({ maxAgeMs: 600_000 })
     expect(course.requests.length - before).toBe(1)
     warn.mockRestore()

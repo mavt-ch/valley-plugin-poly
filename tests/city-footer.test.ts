@@ -35,7 +35,7 @@ describe('footer details', () => {
   })
 
   it('shows nothing on the other pages, with the same items to choose from', () => {
-    for (const instance of [undefined, 'place:eth:1', 'elink', 'news', 'polybox:abc']) {
+    for (const instance of ['menu', 'place:eth:1','elink', 'news', 'polybox:abc']) {
       const items = footerItems(loaded(), instance, in3d)
       expect(shown(items)).toEqual([])
       expect(Object.keys(items)).toEqual([...FOOTER_ITEMS])

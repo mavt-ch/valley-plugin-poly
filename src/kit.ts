@@ -1,4 +1,6 @@
 import type { ValleyPluginApi } from '@valley/plugin-sdk'
+import { pageOf, subscribeRoot } from './root'
+import { shownOf } from './shown'
 
 /** An icon's paths on the 24 grid, stroke 1.75. */
 export type Shapes = string[]
@@ -11,6 +13,11 @@ export const SEARCH: Shapes = ['M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13', 
 export const CLOSE: Shapes = ['M6 6l12 12', 'M18 6L6 18']
 /** A pen (rename; the Zukunftsblog's tag adds a line). */
 export const PEN: Shapes = ['M4 20h4L19 9a2.1 2.1 0 0 0-4-4L4 16z', 'M13.5 6.5l4 4']
+/** An icon as data, for what Valley draws itself: tabs and headers. */
+export const iconVisual = (shapes: Shapes, filled = false) => ({
+  kind: 'icon' as const,
+  src: `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="${filled ? 'black' : 'none'}" stroke="black" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${shapes.map(d => `<path d="${d}"/>`).join('')}</svg>`)}`
+})
 
 /** `template` with its `{name}` places filled in. */
 export const fill = (template: string, values: Record<string, string | number>): string =>
@@ -59,7 +66,7 @@ export function createKit(api: ValleyPluginApi) {
     latest.current = read
     React.useEffect(() => {
       const bump = () => setTick(tick => tick + 1)
-      const offs = [api.ui.onLanguageChanged(bump), api.settings.subscribe(() => { if (JSON.stringify(latest.current()) !== held.current?.key) bump() })]
+      const offs = [api.ui.onLanguageChanged(bump), shownOf(api).subscribe(() => { if (JSON.stringify(latest.current()) !== held.current?.key) bump() })]
       return () => { for (const off of offs) off() }
     }, [])
     return held.current.value
@@ -88,11 +95,15 @@ export function createKit(api: ValleyPluginApi) {
     return visible
   }
 
-  /** The `instanceId` of this plugin's page in the focused workspace tab, followed live. */
+  /** This plugin's page in the focused workspace tab, followed live. */
   function useActiveInstance(): string | undefined {
-    const read = () => { const tab = api.getState().activePluginTab; return tab?.pluginId === api.pluginId ? tab.instanceId : undefined }
+    const read = () => { const tab = api.getState().activePluginTab; return tab?.pluginId === api.pluginId ? pageOf(tab.instanceId) : undefined }
     const [instance, setInstance] = React.useState(read)
-    React.useEffect(() => api.subscribe(() => setInstance(read())), [])
+    React.useEffect(() => {
+      const follow = () => setInstance(read())
+      const offs = [api.subscribe(follow), subscribeRoot(follow)]
+      return () => { for (const off of offs) off() }
+    }, [])
     return instance
   }
 

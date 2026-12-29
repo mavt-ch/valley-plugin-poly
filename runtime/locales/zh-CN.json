@@ -289,7 +289,6 @@
   "polybox.items": "项目",
   "polybox.preview.loading": "正在加载预览…",
   "polybox.preview.load": "加载预览（{size}）",
-  "polybox.path": "文件夹",
   "polybox.error.networkError": "无法读取 Polybox。请检查网络连接；刚更新 Valley 后请重新启动 Valley。",
   "polybox.error.serviceError": "Polybox 返回了错误。",
   "polybox.error.notFound": "此共享或文件夹已不存在。",

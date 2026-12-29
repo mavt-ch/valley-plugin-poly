@@ -1,18 +1,20 @@
 /**
  * The Polybox tab: the user's course shares on polybox.ethz.ch. The sidebar has a field to paste share links into
  * (one or several lines; each is named after the share's own title) and one row per subject, drawn like Email's
- * message list; a click opens the subject's page (`poly.page`, instance `polybox:<token>`), which lists the share's
+ * message list; a click opens the subject's page (instance `polybox:<token>`), which lists the share's
  * folders and files read through WebDAV. A folder opens in place; a file is kept in Polybox's own plugin data folder
- * (`plugins/data/poly/polybox/<token>/…`) and opens read-only in Valley's viewer (or the default app); removing a subject
+ * (`plugins/data/mavt.poly/polybox/<token>/…`) and opens read-only in Valley's viewer (or the default app); removing a subject
  * removes its files. Instance `polybox` lists
  * every subject. Saved in the hidden `polyboxLinks` setting. A subject with `sync` is downloaded as a whole and kept in
  * step with Polybox by the backend (2 Dec, on request: "add a option to download and sync"): its saved listing shows at
  * once and its files open without the network.
  */
-import type { MainWorkspaceNavigation, ValleyPluginApi } from '@valley/plugin-sdk'
-import { createInfo } from '../info'
-import { CLOSE, OPEN, PEN, REFRESH, TAB, createKit, dateFormat, errorText, fill, numberFormat, type Shapes } from '../kit'
+import type { ValleyPluginApi } from '@valley/plugin-sdk'
+import { createHeader, refreshAction } from '../header'
+import { createInfo, type InfoProps } from '../info'
+import { CLOSE, OPEN, PEN, REFRESH, TAB, createKit, dateFormat, errorText, fill, iconVisual, numberFormat, type Shapes } from '../kit'
 import type { PolyboxPages } from '../pages'
+import type { PageProps } from '../root'
 import { titleTab } from '../titles'
 import { createSkeletons } from '../skeleton'
 import {
@@ -32,8 +34,6 @@ const DOWNLOAD: Shapes = ['M12 4v11', 'M7 10.5l5 5 5-5', 'M5 20h14']
 const DOWNLOADED: Shapes = ['M12 3.5a8.5 8.5 0 1 1 0 17a8.5 8.5 0 0 1 0-17z', 'M12 7.75v8', 'M8.5 12.5l3.5 3.5 3.5-3.5']
 const STOP: Shapes = ['M6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1z']
 const CHECK: Shapes = ['M5 12.5l4.5 4.5L19 7.5']
-/** The path separator and the share's root (28 Nov, on request: "make the slash breadcrumb icon centered"): a drawn slash, centred in its box like the other glyphs, never a text "/" that sits on the baseline. */
-const SLASH: Shapes = ['M14.5 5l-5 14']
 const ARROW_UP: Shapes = ['M12 19V5', 'M6 11l6-6 6 6']
 const ARROW_DOWN: Shapes = ['M12 5v14', 'M6 13l6 6 6-6']
 const FOLDER: Shapes = ['M3.5 7a1.5 1.5 0 0 1 1.5-1.5h4l2 2h8a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z']
@@ -69,7 +69,7 @@ export const POLYBOX_CSS = `
 .pbx-row:hover { background: color-mix(in srgb, var(--title-color) 5%, transparent); }
 .pbx-row.active { background: var(--accent-tint-bg); }
 .pbx-row.active .pbx-row-name { color: var(--accent-color); }
-.pbx-row:focus-visible, .pbx-file:focus-visible, .pbx-crumb:focus-visible { outline: 2px solid var(--accent-color); outline-offset: -2px; }
+.pbx-row:focus-visible, .pbx-file:focus-visible { outline: 2px solid var(--accent-color); outline-offset: -2px; }
 .pbx-row.dragging { opacity: 0.45; }
 .pbx-row.drop-before { box-shadow: inset 0 2px 0 var(--accent-color); }
 .pbx-row.drop-after { box-shadow: inset 0 -2px 0 var(--accent-color); }
@@ -89,29 +89,9 @@ export const POLYBOX_CSS = `
 @media (prefers-reduced-motion: reduce) { .pbx-row, .pbx-file { transition: none; } }
 .pbx-empty { padding: 14px 12px; color: var(--text-secondary); font-size: var(--small-font-size); line-height: 1.45; }
 /*
- * A subject's page (28 Nov, on request): the title bar names the share's Polybox link, the second bar is the folder path as
- * left-aligned breadcrumbs, then the entries edge to edge as list rows of exactly one header height or as a grid.
+ * A subject's page (28 Nov, on request): the entries edge to edge, as list rows of exactly one header height or as a grid.
+ * Valley's header above them carries the path, the actions and a running download.
  */
-.poly-page-head .poly-bar-balance.quadruple { width: calc(var(--shell-control-toolbar, 24px) * 4 + 24px); }
-.poly-icon-btn.pbx-sync.on { color: var(--accent-color); }
-.poly-icon-btn.pbx-sync.error { color: var(--tint-red-text, var(--text-secondary)); }
-.poly-icon-btn.pbx-copy.done { color: var(--tint-green-text, var(--accent-color)); }
-/* The path is centred in its bar (28 Nov, on request: "still make the breadcrumb centered"). */
-.poly-page .poly-bar.pbx-path { position: relative; justify-content: center; padding: 0 12px; overflow: hidden; }
-/* A running download (2 Dec): how far it is at the bar's right end, and a thin line along its bottom. */
-.pbx-path.downloading::before { content: ''; flex: 1 0 0; min-width: 0; padding-left: 12px; box-sizing: border-box; }
-.pbx-progress { flex: 1 0 0; min-width: max-content; padding-left: 12px; box-sizing: border-box; color: var(--text-tertiary, var(--text-secondary)); font-size: var(--smaller-font-size); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; animation: poly-skel-in 200ms ease-out 120ms backwards; }
-.pbx-progress-line { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--accent-color); transition: width 200ms ease-out; animation: poly-skel-in 200ms ease-out 120ms backwards; }
-@media (prefers-reduced-motion: reduce) { .pbx-progress, .pbx-progress-line { animation: none; transition: none; } }
-.pbx-crumbs { display: flex; align-items: center; gap: 2px; min-width: 0; overflow: hidden; white-space: nowrap; }
-.pbx-crumb { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 1; min-width: 0; max-width: 320px; height: var(--search-field-height, 26px); padding: 0 6px; border: 0; border-radius: var(--radius-sm, 4px); background: transparent; color: var(--text-secondary); font: inherit; font-size: var(--small-font-size); cursor: pointer; }
-.pbx-crumb-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.pbx-crumb.root { justify-content: center; width: var(--search-field-height, 26px); padding: 0; color: var(--text-secondary); }
-.pbx-crumb.root svg, .pbx-crumb-sep svg { display: block; width: 14px; height: 14px; }
-.pbx-crumb.root[aria-current="page"] { color: var(--title-color); }
-.pbx-crumb:hover { background: var(--hover-bg); color: var(--text-color); }
-.pbx-crumb[aria-current="page"] { color: var(--title-color); font-weight: 600; cursor: default; background: transparent; }
-.pbx-crumb-sep { display: grid; place-items: center; flex-shrink: 0; width: 14px; height: var(--search-field-height, 26px); color: var(--text-tertiary, var(--text-secondary)); }
 .pbx-files { padding: 0 0 32px; }
 .pbx-files > .poly-note { padding: 8px 12px; }
 .pbx-file, .pbx-columns { display: grid; grid-template-columns: 18px minmax(0, 1fr) var(--pbx-date-col, 128px) var(--pbx-date-col, 128px) 84px; align-items: center; gap: 12px; width: 100%; box-sizing: border-box; height: var(--app-bar-height); padding: 0 12px; border: 0; border-bottom: 1px solid var(--border-light); border-radius: 0; background: transparent; color: var(--text-color); font: inherit; text-align: left; cursor: pointer; transition: background-color 120ms ease-out; }
@@ -141,7 +121,7 @@ export const POLYBOX_CSS = `
 .pbx-col + .pbx-col { position: relative; overflow: visible; }
 .pbx-col + .pbx-col::before { content: ''; position: absolute; left: -6px; top: 4px; bottom: 4px; border-left: 1px solid var(--border-light); }
 @container (max-width: 720px) { .pbx-file, .pbx-columns { grid-template-columns: 18px minmax(0, 1fr) var(--pbx-date-col, 128px) 84px; } .pbx-file-date.created, .pbx-col.created { display: none; } }
-@container (max-width: 520px) { .pbx-path.downloading::before, .pbx-progress { display: none; } .pbx-file, .pbx-columns { grid-template-columns: 18px minmax(0, 1fr) 72px; } .pbx-file-date, .pbx-col.created, .pbx-col.modified { display: none; } }
+@container (max-width: 520px) { .pbx-file, .pbx-columns { grid-template-columns: 18px minmax(0, 1fr) 72px; } .pbx-file-date, .pbx-col.created, .pbx-col.modified { display: none; } }
 .pbx-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 6px; padding: 12px 12px 32px; }
 .pbx-grid > .poly-note { grid-column: 1 / -1; padding: 0; }
 .pbx-tile { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; box-sizing: border-box; padding: 16px 8px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text-color); font: inherit; text-align: center; cursor: pointer; transition: background-color 120ms ease-out; }
@@ -195,7 +175,14 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
   const FaIcon = ({ glyph }: { glyph: Glyph }): Node => h('svg', { viewBox: glyph.viewBox, fill: 'currentColor', 'aria-hidden': true }, h('path', { d: glyph.d }))
   const problem = errorText(t, 'polybox.error')
 
-  const readLinks = () => linksOf(api.settings.get().polyboxLinks)
+  const useBar = createHeader(api)
+  /** Every subject seen while the plugin runs: one that is in here and no longer in the list was removed. */
+  const listed = new Set<string>()
+  const readLinks = () => {
+    const links = linksOf(api.settings.get().polyboxLinks)
+    for (const link of links) { const token = shareToken(link.url); if (token) listed.add(token) }
+    return links
+  }
   const save = (links: PolyboxLink[]) => void api.settings.set('polyboxLinks', linksOf(links))
   const subjectName = (link: PolyboxLink) => link.name || shareToken(link.url) || t('polybox.untitled')
   const openSubject = (link: PolyboxLink, newTab = false) => {
@@ -605,16 +592,21 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
 
   /** Listings read once stay in memory, so going back up a folder shows it at once; Refresh reads past them. */
   const listings = new Map<string, PolyboxFile[]>()
-  /** Each subject's folder history while the plugin runs (28 Nov, on request: "can't go back"): the host's back and forward step through it. */
-  const folders = new Map<string, { stack: string[]; index: number }>()
+  /** The folder each subject's page shows while the plugin runs; the way back through them is Valley's (`src/pages.ts`). */
+  const folders = new Map<string, string>()
 
   /** What the subject pages show, followed by the Info tab: the folder, its listing once read, or why it could not be. */
   const failures = new Map<string, string>()
   const shownListeners = new Set<() => void>()
-  const controllers = new Map<string, NonNullable<ReturnType<PolyboxPages['controllerOf']>>>()
   /** The entry selected on each subject's page (4 Dec): Properties previews it. A folder change clears it. */
   const selection = new Map<string, string>()
   const shownChanged = () => { for (const listener of [...shownListeners]) listener() }
+  const showFolder = (token: string, path: string) => {
+    if ((folders.get(token) ?? '') === path) return
+    folders.set(token, path)
+    selection.delete(token)
+    shownChanged()
+  }
 
   /** A folder's entries; a downloaded subject shows its saved ones at once, and again when a download brought newer ones. */
   function useListing(token: string, path: string, revision: number, synced: boolean, syncedAt: string | undefined): Listing {
@@ -714,49 +706,20 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
     if (result.status === 'refused') throw new Error(refusals[result.reason] ?? 'serviceError')
   }
 
-  function SubjectPage({ token, instanceId, navigation }: { token: string; instanceId?: string; navigation?: MainWorkspaceNavigation }): Node {
+  function SubjectPage({ token, instanceId }: { token: string; instanceId?: string }): Node {
     const links = useLinks()
     const link = links.find(row => shareToken(row.url) === token)
     const title = link ? subjectName(link) : token
-    const [trail, setTrail] = React.useState(() => folders.get(token) ?? { stack: [''], index: 0 })
-    const path = trail.stack[trail.index] ?? ''
-    /**
-     * Hands Valley the controller for a trail; called at once on a folder change too, so Back works before the page re-renders or loads.
-     * The page takes every back and forward click (28 Nov: Valley's copy of this controller lags a folder click by about
-     * 100 ms, and a click in that gap went to the tab's history): it steps through the latest folder trail and hands the
-     * click to the tab's own history only at the trail's ends.
-     */
-    const published = React.useRef<{ trail: object; navigation: unknown; canGoBack: boolean; canGoForward: boolean } | null>(null)
-    const publish = (current: { stack: string[]; index: number }) => {
-      const state = api.getState()
-      const controller = {
-        canGoBack: current.index > 0 || state.canGoBack === true,
-        canGoForward: current.index < current.stack.length - 1 || state.canGoForward === true,
-        goBack: () => { const now = folders.get(token) ?? current; if (now.index > 0) keep({ ...now, index: now.index - 1 }); else api.workspace.goBack() },
-        goForward: () => { const now = folders.get(token) ?? current; if (now.index < now.stack.length - 1) keep({ ...now, index: now.index + 1 }); else api.workspace.goForward() }
-      }
-      const last = published.current
-      if (last?.trail === current && last.navigation === navigation && last.canGoBack === controller.canGoBack && last.canGoForward === controller.canGoForward) return
-      published.current = { trail: current, navigation, canGoBack: controller.canGoBack, canGoForward: controller.canGoForward }
-      navigation?.setController(controller)
-      const previous = controllers.get(token)
-      controllers.set(token, controller)
-      if (previous?.canGoBack !== controller.canGoBack || previous.canGoForward !== controller.canGoForward) shownChanged()
-    }
+    const [path, setPath] = React.useState(() => folders.get(token) ?? '')
     const [selected, setSelected] = React.useState(() => selection.get(token) ?? '')
-    const select = (next: string) => { if (next) selection.set(token, next); else selection.delete(token); setSelected(next); shownChanged() }
-    const keep = (next: { stack: string[]; index: number }) => {
-      const before = folders.get(token) ?? trail
-      folders.set(token, next); setTrail(next); publish(next)
-      if (next.stack[next.index] !== before.stack[before.index]) { selection.delete(token); setSelected('') }
-      shownChanged()
-    }
-    /** Opening a folder (or a crumb) is a new stop; stops ahead of the current one are dropped, as in a browser. */
-    const setPath = (next: string) => { if (next !== path) keep({ stack: [...trail.stack.slice(0, trail.index + 1), next].slice(-100), index: Math.min(trail.index + 1, 99) }) }
-    React.useEffect(() => { publish(trail) })
-    React.useEffect(() => () => { navigation?.setController(null); controllers.delete(token) }, [])
-    // A restored bookmark or link changes the trail from outside.
-    React.useEffect(() => { const follow = () => { const now = folders.get(token); if (now) setTrail(now); setSelected(selection.get(token) ?? '') }; shownListeners.add(follow); return () => { shownListeners.delete(follow) } }, [token])
+    const select = (next: string) => { if (next) selection.set(token, next); else selection.delete(token); shownChanged() }
+    // Rows, the header's path, Back and Forward and a restored link all change the folder through `showFolder`.
+    React.useEffect(() => {
+      const follow = () => { setPath(folders.get(token) ?? ''); setSelected(selection.get(token) ?? '') }
+      shownListeners.add(follow)
+      follow()
+      return () => { shownListeners.delete(follow) }
+    }, [token])
     const [revision, setRevision] = React.useState(0)
     useSyncs()
     const synced = link?.sync === true
@@ -765,8 +728,6 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
     React.useEffect(() => { if (isSynced(token)) runSync(token, SYNC_STALE) }, [token])
     const locale = api.ui.language() || 'en'
     React.useEffect(() => { titleTab(api, title, instanceId) }, [instanceId, title])
-    const parts = path ? path.split('/') : []
-    const crumbs = [{ label: '/', path: '' }, ...parts.map((part, index) => ({ label: part, path: parts.slice(0, index + 1).join('/') }))]
     const sort = sortOf(api.settings.get().polyboxSort)
     const files = React.useMemo(() => listing.files ? sortFiles(listing.files, sort) : null, [listing.files, sort.key, sort.dir])
     /** A click on a column title sorts by it; a second click on the same title reverses the order. */
@@ -790,12 +751,11 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
       finally { setOpening(current => current === file.path ? '' : current) }
     }
     /** A folder opens in place; a file is selected for the preview in Properties (⌘-click opens it in a new tab), a double click or Enter opens it. */
-    const open = (file: PolyboxFile, event: MouseEvent | KeyboardEvent) => { if (file.isFolder) setPath(file.path); else void act(file, api.ui.hasModKey(event as MouseEvent) ? 'tab' : 'valley') }
+    const open = (file: PolyboxFile, event: MouseEvent | KeyboardEvent) => { if (file.isFolder) showFolder(token, file.path); else void act(file, api.ui.hasModKey(event as MouseEvent) ? 'tab' : 'valley') }
     // A click on a file also brings up Properties on Poly's Info tab, where its quick look is (4 Dec, on request: "when i click on it open the right-sidebar automatically").
     const reveal = () => {
-      const page = instanceId ?? subjectInstance(token)
       // Without Poly's Info tab registered (it is, once Poly has started) Properties still opens, on its own first tab.
-      try { api.workspace.showProperties(page, { segmentId: 'poly.info' }) } catch { api.workspace.showProperties(page) }
+      try { api.workspace.showProperties(instanceId, { segmentId: 'poly.info' }) } catch { api.workspace.showProperties(instanceId) }
     }
     const click = (file: PolyboxFile, event: MouseEvent) => { if (file.isFolder || api.ui.hasModKey(event)) open(file, event); else { select(file.path); reveal() } }
     const entriesRef = React.useRef<HTMLDivElement | null>(null)
@@ -830,7 +790,7 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
           { id: 'website', label: t('polybox.openWebsite'), icon: h(Icon, { shapes: POLYBOX_ICON }) }
         ]
       const choice = await api.ui.openMenu(items, { x: event.clientX, y: event.clientY })
-      if (choice === 'folder') setPath(file.path)
+      if (choice === 'folder') showFolder(token, file.path)
       else if (choice === 'website') void api.links.open(sharePageUrl(token, file.isFolder ? file.path : file.path.split('/').slice(0, -1).join('/')))
       else if (choice === 'valley' || choice === 'tab' || choice === 'system' || choice === 'finder') void act(file, choice)
     }
@@ -866,7 +826,7 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
         h('span', { className: 'pbx-file-name' }, file.name),
         h('span', { className: 'pbx-file-date created' }, formatDate(file.created, locale)),
         h('span', { className: 'pbx-file-date modified' }, formatDate(file.modified, locale)),
-        h('span', { className: 'pbx-file-size' }, file.isFolder ? '' : formatSize(file.size, locale))))), [files, view, locale, opening, trail, navigation, shownSelected])
+        h('span', { className: 'pbx-file-size' }, file.isFolder ? '' : formatSize(file.size, locale))))), [files, view, locale, opening, shownSelected])
     const body = locked && !files ? h(PasswordForm, { token, stale: listing.code === 'polyboxWrongPassword', onUnlocked: unlocked })
       : listing.error && !files ? h('div', { className: 'poly-note error', role: 'alert' }, listing.error)
       : !files ? (listing.loading ? (view === 'grid' ? skeleton.tiles(t('polybox.loading'), 12) : skeleton.files(t('polybox.loading'), 10)) : h('div', { className: 'poly-note' }, t('polybox.folderEmpty')))
@@ -879,31 +839,28 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
     const copyLabel = copied ? t('polybox.copied') : t('polybox.copyLink')
     const downloading = synced && isDownloading(status)
     const syncLabel = synced ? syncText(status) : t('polybox.sync.start')
-    const onSync = async (event: MouseEvent) => {
-      if (!synced) { setSync(token, true); return }
-      pickSync(token, await api.ui.openMenu(syncItems(token), { anchor: event.currentTarget as HTMLElement, align: 'end' }))
-    }
+    const refreshing = listing.loading && revision > 0
     /** What keeps a downloaded subject from being complete; the connection's own error is already said by the listing. */
     const syncNote = !synced || status.state === 'running' ? ''
       : status.state === 'error' ? (status.error === listing.code ? '' : fill(t('polybox.sync.failed'), { reason: syncProblem(status.error) }))
       : status.failed ? fill(t('polybox.sync.missing'), { count: status.failed }) : ''
     const viewLabel = t(view === 'grid' ? 'polybox.view.list' : 'polybox.view.grid')
+    useBar(instanceId, {
+      actions: [
+        { id: 'view', label: viewLabel, icon: iconVisual(view === 'grid' ? LIST : GRID), pressed: view === 'grid' },
+        { id: 'sync', label: syncLabel, icon: iconVisual(synced && status.at && !downloading ? CHECK : DOWNLOAD), pressed: synced, menu: synced, danger: synced && status.state === 'error' && !status.at, disabled: !link || !synced && locked },
+        { id: 'copy', label: copyLabel, icon: iconVisual(copied ? CHECK : COPY) },
+        refreshAction(t('refresh'), refreshing)
+      ],
+      ...(downloading ? { status: { text: progressText(status), progress: shareOf(status), tone: 'busy' as const } } : {})
+    }, async (id, anchor) => {
+      if (id === 'view') void api.settings.set('polyboxView', view === 'grid' ? 'list' : 'grid')
+      else if (id === 'copy') copyLink()
+      else if (id === 'refresh') { setRevision(value => value + 1); if (synced) runSync(token) }
+      else if (!synced) setSync(token, true)
+      else pickSync(token, await api.ui.openMenu(syncItems(token), anchor))
+    })
     return h('div', { className: 'poly-page' },
-      h('div', { className: 'poly-bar poly-page-head' },
-        h('span', { className: 'poly-bar-balance quadruple', 'aria-hidden': true }),
-        h('h1', { className: 'poly-page-title', title }, title),
-        h('button', { type: 'button', className: 'poly-icon-btn', title: viewLabel, 'aria-label': viewLabel, 'aria-pressed': view === 'grid', onClick: () => void api.settings.set('polyboxView', view === 'grid' ? 'list' : 'grid') }, h(Icon, { shapes: view === 'grid' ? LIST : GRID })),
-        h('button', { type: 'button', className: `poly-icon-btn pbx-sync${synced ? status.state === 'error' && !status.at ? ' error' : ' on' : ''}`, title: syncLabel, 'aria-label': syncLabel, 'aria-pressed': synced, 'aria-haspopup': synced ? 'menu' : undefined, disabled: !link || !synced && locked, onClick: (event: MouseEvent) => void onSync(event) }, h(Icon, { shapes: synced && status.at && !downloading ? CHECK : DOWNLOAD })),
-        h('button', { type: 'button', className: `poly-icon-btn pbx-copy${copied ? ' done' : ''}`, title: `${copyLabel} (${shareLink})`, 'aria-label': copyLabel, onClick: copyLink }, h(Icon, { shapes: copied ? CHECK : COPY })),
-        h('button', { type: 'button', className: `poly-icon-btn${listing.loading && revision > 0 ? ' spinning' : ''}`, title: t('refresh'), 'aria-label': t('refresh'), onClick: () => { setRevision(value => value + 1); if (synced) runSync(token) } }, h(Icon, { shapes: REFRESH }))),
-      h('div', { className: `poly-bar pbx-path${downloading ? ' downloading' : ''}` }, h('nav', { className: 'pbx-crumbs', 'aria-label': t('polybox.path') },
-        ...crumbs.flatMap((crumb, index) => [
-          index > 1 ? h('span', { key: `sep${index}`, className: 'pbx-crumb-sep', 'aria-hidden': true }, h(Icon, { shapes: SLASH })) : null,
-          h('button', { key: crumb.path || '/', type: 'button', className: `pbx-crumb${index ? '' : ' root'}`, 'aria-current': index === crumbs.length - 1 ? 'page' : undefined, title: index ? crumb.label : title, 'aria-label': index ? undefined : title, onClick: () => { if (index < crumbs.length - 1) setPath(crumb.path) } },
-            index ? h('span', { className: 'pbx-crumb-label' }, crumb.label) : h(Icon, { shapes: SLASH }))
-        ])),
-        downloading ? h('span', { className: 'pbx-progress', role: 'status' }, progressText(status)) : null,
-        downloading ? h('span', { className: 'pbx-progress-line', style: { width: `${Math.round(shareOf(status) * 100)}%` }, 'aria-hidden': true }) : null),
       view === 'list' && (files?.length || (!files && listing.loading)) ? h('div', { className: 'poly-bar pbx-columns', role: 'toolbar', 'aria-label': t('polybox.sort.label') },
         ...(['name', 'created', 'modified', 'size'] as SortKey[]).map(key => {
           const active = sort.key === key
@@ -925,7 +882,6 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
     const links = useLinks()
     React.useEffect(() => { titleTab(api, t('polybox.title'), instanceId) }, [instanceId, api.ui.language()])
     return h('div', { className: 'poly-page' },
-      h('div', { className: 'poly-bar poly-page-head' }, h('h1', { className: 'poly-page-title' }, t('polybox.title'))),
       h('div', { className: 'poly-list' }, h('div', { className: 'pbx-files' }, links.length
         ? links.map(link => h('button', { key: link.url, type: 'button', className: 'pbx-file folder', onClick: (event: MouseEvent) => openSubject(link, api.ui.hasModKey(event)) },
           h('span', { className: 'pbx-file-icon' }, h(Icon, { shapes: POLYBOX_ICON })),
@@ -935,9 +891,9 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
         : h('div', { className: 'poly-note' }, t('polybox.empty')))))
   }
 
-  function PolyboxPage({ instanceId, navigation }: { instanceId?: string; navigation?: MainWorkspaceNavigation }): Node {
-    const token = subjectOf(instanceId)
-    return token ? h(SubjectPage, { key: token, token, instanceId, navigation }) : h(OverviewPage, { instanceId })
+  function PolyboxPage({ instanceId, page }: PageProps): Node {
+    const token = subjectOf(page)
+    return token ? h(SubjectPage, { key: token, token, instanceId }) : h(OverviewPage, { instanceId })
   }
 
   const info = createInfo(api)
@@ -949,8 +905,7 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
     useSyncs()
     const link = links.find(row => shareToken(row.url) === token)
     const status = link?.sync ? statusOf(token) : null
-    const trail = folders.get(token)
-    const path = trail?.stack[trail.index] ?? ''
+    const path = folders.get(token) ?? ''
     const key = `${token}:${path}`
     const files = listings.get(key)
     if (!files && !failures.has(key)) return info.loading(t('polybox.loading'))
@@ -1019,22 +974,18 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
     ]))
   }
 
-  function PolyboxInfo({ instanceId }: { instanceId?: string }): Node {
+  function PolyboxInfo({ page }: InfoProps): Node {
     const links = useLinks()
-    const token = subjectOf(instanceId)
+    const token = subjectOf(page)
     return token ? h(SubjectInfo, { key: token, token }) : info.rows([['subjects', t('info.subjects'), String(links.length)]])
   }
 
   const pages: PolyboxPages = {
     subscribe: listener => { shownListeners.add(listener); return () => { shownListeners.delete(listener) } },
-    pathOf: token => { const trail = folders.get(token); return trail?.stack[trail.index] ?? '' },
-    showFolder: (token, path) => {
-      const trail = folders.get(token) ?? { stack: [''], index: 0 }
-      if (trail.stack[trail.index] === path) return
-      folders.set(token, { stack: [...trail.stack.slice(0, trail.index + 1), path].slice(-100), index: Math.min(trail.index + 1, 99) })
-      selection.delete(token)
-      shownChanged()
-    },
+    pathOf: token => folders.get(token) ?? '',
+    nameOf: token => { const link = readLinks().find(row => shareToken(row.url) === token); return link ? subjectName(link) : token },
+    removed: token => !readLinks().some(row => shareToken(row.url) === token) && listed.has(token),
+    showFolder,
     // What is known of the file (the page's listing, else the subject's downloaded one) lets a kept file open offline.
     openFile: async (token, path) => {
       const folder = folderOf(path)
@@ -1042,8 +993,7 @@ export function createPolyboxViews(api: ValleyPluginApi, t: (key: string) => str
       const file = files?.find(entry => entry.path === path && !entry.isFolder)
       selection.set(token, path); shownChanged()
       await openKept(token, { token, path, ...(file?.size === undefined ? {} : { size: file.size }), ...(file?.modified ? { modified: file.modified } : {}) }, path.slice(path.lastIndexOf('/') + 1), false)
-    },
-    controllerOf: token => controllers.get(token)
+    }
   }
 
   return { PolyboxPanelBody, PolyboxPage, PolyboxInfo, openPolybox, pages }

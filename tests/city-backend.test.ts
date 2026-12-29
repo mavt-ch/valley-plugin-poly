@@ -40,7 +40,7 @@ describe('backend', () => {
   })
 
   it('declares metadata storage only for the realm-installed model and Polybox\'s kept files', () => {
-    expect(config.permissions.storage.metadata).toEqual([MODEL_FOLDER, 'plugins/data/poly/polybox'])
+    expect(config.permissions.storage.metadata).toEqual([MODEL_FOLDER, 'plugins/data/mavt.poly/polybox'])
     expect(Object.keys(config.permissions.storage)).toEqual(['metadata'])
   })
 

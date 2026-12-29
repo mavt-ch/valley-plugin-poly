@@ -1,4 +1,3 @@
-import { React } from './runtime'
 import { uiText } from './localization'
 
 export function MissingModel() {

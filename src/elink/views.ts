@@ -1,10 +1,11 @@
 /**
  * The eLink tab: in the sidebar the day row and every direction's next departures, drawn like a
- * departure board (line badge, destination, time, minutes until it leaves); the page (`poly.page`,
- * instance `elink`) every departure of the day per direction in the same rows. The day is shared by both
+ * departure board (line badge, destination, time, minutes until it leaves); the page (instance
+ * `elink`) every departure of the day per direction in the same rows. The day is shared by both
  * through the hidden `elinkDate` setting; a past day falls back to today.
  */
 import type { ValleyPluginApi } from '@valley/plugin-sdk'
+import { createHeader, refreshAction } from '../header'
 import { createInfo } from '../info'
 import { LEFT, REFRESH, RIGHT, createKit, dateFormat, errorText, fill } from '../kit'
 import { titleTab } from '../titles'
@@ -63,6 +64,7 @@ export function createElinkViews(api: ValleyPluginApi, t: (key: string) => strin
 
   const skeleton = createSkeletons(React)
   const { Icon, useSettings, useRefresh } = createKit(api)
+  const useBar = createHeader(api)
   const problem = errorText(t, 'elink.error')
   const runsLabel = (count: number) => count === 1 ? t('elink.runs.one') : fill(t('elink.runs.other'), { count })
   const locale = () => api.ui.language() || 'en'
@@ -177,7 +179,7 @@ export function createElinkViews(api: ValleyPluginApi, t: (key: string) => strin
       runs.map(run => h(Row, { key: `${run.trip}:${run.time}`, run, date, now, isToday, next: run === nextRun, arrival: true })))
   }
 
-  /** The full-day page; its first bar names the day, the sidebar chooses it. */
+  /** The full-day page; its header names the day, the sidebar chooses it. */
   function ElinkPage({ instanceId }: { instanceId?: string }): Node {
     const { date, now } = useDay()
     const { revision, refreshing, refresh } = useRefresh()
@@ -189,11 +191,8 @@ export function createElinkViews(api: ValleyPluginApi, t: (key: string) => strin
       : !day.data ? skeleton.departures(t('elink.loading'), 'elink-columns', 4, 10, true)
       : !directions.length ? h(NoService, { date })
       : h('div', { className: 'elink-columns' }, directions.map(direction => h(DirectionColumn, { key: direction.id, direction, date, now, isToday })))
+    useBar(instanceId, { title: `${t('elink.title')} · ${dayTitle(date)}`, actions: [refreshAction(t('refresh'), refreshing)] }, refresh)
     return h('div', { className: 'poly-page' },
-      h('div', { className: 'poly-bar poly-page-head' },
-        h('span', { className: 'poly-bar-balance', 'aria-hidden': true }),
-        h('h1', { className: 'poly-page-title' }, `${t('elink.title')} · ${dayTitle(date)}`),
-        h('button', { type: 'button', className: `poly-icon-btn${refreshing ? ' spinning' : ''}`, title: t('refresh'), 'aria-label': t('refresh'), onClick: refresh }, h(Icon, { shapes: REFRESH }))),
       h('div', { className: 'poly-list' }, h('div', { className: 'poly-page-inner' }, content, h('div', { className: 'elink-credit' }, t('elink.credit')))))
   }
 

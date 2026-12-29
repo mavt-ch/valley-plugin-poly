@@ -34,7 +34,7 @@ export function realmSegment(name: string): string {
   return !clean || /^(\.valley|\.git|\.env)$/i.test(clean) ? '_' : clean.slice(0, 180)
 }
 /** Polybox's own folder in the plugin data folder; each share keeps its files below its token. */
-export const POLYBOX_DATA = 'plugins/data/poly/polybox'
+export const POLYBOX_DATA = 'plugins/data/mavt.poly/polybox'
 /** Where a share's file is kept inside `POLYBOX_DATA`: `<token>/<path inside the share>`, every segment a safe file name. */
 export const keptPath = (token: string, path: string) => [token, ...path.split('/').filter(Boolean).map(realmSegment)].join('/')
 

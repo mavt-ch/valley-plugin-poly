@@ -1,8 +1,10 @@
 {
-  "apiVersion": 5,
-  "id": "poly",
+  "apiVersion": 6,
+  "id": "mavt.poly",
+  "publisher": "mavt",
+  "replaces": ["poly"],
   "name": "Poly",
-  "version": "2.15.2",
+  "version": "3.0.0",
   "description": "ETH and UZH in Valley: the eLink shuttle between ETH Zentrum and Hönggerberg, today's menu plan of ETH Zentrum, ETH Hönggerberg and the UZH outlets, a campus map of ETH's buildings with their floors and rooms, in 2D and in the Stadt Zürich 3D model, ETH News with the Zukunftsblog, Globe and the media releases, read in Valley, and your subjects' Polybox links.",
   "author": [
     "mavt"
@@ -12,6 +14,6 @@
   ],
   "license": "MIT",
   "minAppVersion": "1.0.0",
-  "isDesktopOnly": true,
-  "enabled": true
+  "enabled": true,
+  "sdk": "^9.3.0"
 }

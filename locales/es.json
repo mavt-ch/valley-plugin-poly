@@ -289,7 +289,6 @@
   "polybox.items": "Elementos",
   "polybox.preview.loading": "Cargando la vista previa…",
   "polybox.preview.load": "Cargar vista previa ({size})",
-  "polybox.path": "Carpeta",
   "polybox.error.networkError": "No se pudo leer Polybox. Comprueba la conexión; justo después de actualizar Valley, reinícialo.",
   "polybox.error.serviceError": "Polybox respondió con un error.",
   "polybox.error.notFound": "Este recurso compartido o carpeta ya no existe.",

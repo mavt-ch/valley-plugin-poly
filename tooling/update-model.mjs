@@ -2,7 +2,7 @@
 // Downloads the newest Stadt Zürich LoD2 CityGML when it is newer than the installed model, converts it and installs it
 // into the package's runtime/assets/model, packed into scripts (tooling/modelAssets.mjs; shipped with the plugin,
 // `npm run build` keeps it) or, with --realm, as plain files into
-// <realm>/.valley/plugins/data/poly/model, which that realm then reads instead. An installed model is kept beside it as model.previous-<date>.
+// <realm>/.valley/plugins/data/mavt.poly/model, which that realm then reads instead. An installed model is kept beside it as model.previous-<date>.
 // Usage: node tooling/update-model.mjs [--realm <realm folder>] [--force] [--zip <already downloaded LoD2_CityGML.zip>]
 import { spawnSync } from 'node:child_process'
 import { createWriteStream, existsSync, mkdtempSync, readFileSync, renameSync, rmdirSync, statSync } from 'node:fs'
@@ -20,7 +20,7 @@ const realm = option('--realm')
 if (args.includes('--realm') && !realm) { console.error('Usage: node tooling/update-model.mjs [--realm <realm folder>] [--force] [--zip <LoD2_CityGML.zip>]'); process.exit(2) }
 const config = realm ? join(resolve(realm), '.valley') : null
 if (config && !existsSync(config)) { console.error(`${realm} is not a realm: it has no .valley folder`); process.exit(2) }
-const target = config ? join(config, 'plugins', 'data', 'poly', 'model') : join(dirname(fileURLToPath(import.meta.url)), '..', 'runtime', 'assets', 'model')
+const target = config ? join(config, 'plugins', 'data', 'mavt.poly', 'model') : join(dirname(fileURLToPath(import.meta.url)), '..', 'runtime', 'assets', 'model')
 const installed = config
   ? existsSync(join(target, 'index.json')) ? JSON.parse(readFileSync(join(target, 'index.json'), 'utf8')) : null
   : hasModelAssets(target) ? JSON.parse(readModelAsset(target, 'index.json').toString('utf8')) : null

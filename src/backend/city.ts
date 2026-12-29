@@ -6,7 +6,7 @@ import { bytesFromBase64 } from '../base64'
  * here: the UI loads it from the package's own assets (`src/city/modelAssets.ts`), which also works when the realm's
  * Poly package is a symbolic link, because storage grants never traverse one (26 Nov).
  */
-export const MODEL_FOLDER = 'plugins/data/poly/model'
+export const MODEL_FOLDER = 'plugins/data/mavt.poly/model'
 export const CHUNK_BYTES = 2 * 1024 * 1024
 const MODEL_FILE = /^(?:index\.json|ground\.bin|tiles\/-?\d{1,6}_-?\d{1,6}\.(?:bin\.gz|json))$/
 

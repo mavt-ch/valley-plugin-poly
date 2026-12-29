@@ -289,7 +289,6 @@
   "polybox.items": "Éléments",
   "polybox.preview.loading": "Chargement de l’aperçu…",
   "polybox.preview.load": "Charger l’aperçu ({size})",
-  "polybox.path": "Dossier",
   "polybox.error.networkError": "Impossible de lire Polybox. Vérifiez la connexion ; juste après une mise à jour de Valley, redémarrez Valley.",
   "polybox.error.serviceError": "Polybox a répondu par une erreur.",
   "polybox.error.notFound": "Ce partage ou ce dossier n'existe plus.",

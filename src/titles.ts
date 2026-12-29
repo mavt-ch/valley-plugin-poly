@@ -13,6 +13,8 @@ export function titleTab(api: ValleyPluginApi, title: string, instanceId?: strin
   if (titles.size > 200) titles.delete(titles.keys().next().value!)
   for (const listener of [...listeners]) listener()
 }
+/** A tab that turns to another page goes without a name until that page gives it one. */
+export const forgetTitle = (instanceId?: string) => { titles.delete(instanceId ?? '') }
 export const titleOfTab = (instanceId?: string) => titles.get(instanceId ?? '') ?? ''
 export function subscribeTitles(listener: () => void): () => void {
   listeners.add(listener)

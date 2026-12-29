@@ -1,10 +1,10 @@
 /**
  * Poly's two surfaces:
- * - `poly.panel` (left sidebar, an Icon Rail entry): row 1 the shown feature's name and the page button,
+ * - the panel (left sidebar, an Icon Rail entry): row 1 the shown feature's name and the page button,
  *   row 2 the feature tabs (eLink, Menu plan, Campus map, News, Polybox) drawn like Map's sidebar tabs, then the feature's body:
  *   for the menu plan the campus tags (ETH, Höngg, UZH), the day with Lunch | Dinner and one row per place;
  *   for the campus map the building search, the selected building and the buildings by campus;
- * - `poly.page` (main workspace): one place's menus as picture cards (`instanceId` `place:<id>`),
+ * - the page (main workspace): one place's menus as picture cards (`instanceId` `place:<id>`),
  *   without an instance every place of the chosen campus, and with `campus` the campus map (2D | 3D).
  * Both share the tab, day, meal, campus, filters, price and selected building through the plugin's settings.
  */
@@ -23,8 +23,10 @@ import { isElinkInstance } from './elink/model'
 import { NEWS_ICON, createNewsViews } from './news/views'
 import { isNewsInstance } from './news/model'
 import { POLYBOX_ICON, createPolyboxViews } from './polybox/views'
+import { createHeader, refreshAction } from './header'
 import { createInfo, type InfoProps } from './info'
-import { LEFT, OPEN, REFRESH, RIGHT, TAB, collator, createKit, dateFormat, errorText, fill, type Shapes } from './kit'
+import { LEFT, OPEN, REFRESH, RIGHT, TAB, collator, createKit, dateFormat, errorText, fill, iconVisual, type Shapes } from './kit'
+import type { PageProps } from './root'
 import { titleTab } from './titles'
 import { createSkeletons } from './skeleton'
 import { isPolyboxInstance } from './polybox/model'
@@ -34,8 +36,6 @@ export const VIEWS_CSS = `
 .poly-page { background: var(--background-color, transparent); container-type: inline-size; }
 .poly-bar { display: flex; align-items: center; gap: 6px; height: var(--app-bar-height); box-sizing: border-box; padding: 0 6px; border-bottom: 1px solid var(--border-light); flex-shrink: 0; }
 .poly-page .poly-bar { gap: 8px; padding: 0 12px; }
-/* The host draws back/forward at the start and its menu at the end of the page's first row. */
-.poly-page .poly-bar.poly-page-head { padding-left: calc(var(--plugin-navigation-offset, 60px) + var(--space-2, 6px)); padding-right: calc(var(--plugin-actions-offset, 36px) + var(--space-2, 6px)); }
 .poly-spacer { flex: 1; min-width: 0; }
 .poly-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
 .poly-seg { display: flex; flex: 0 0 auto; min-width: 0; gap: 2px; padding: 2px; border-radius: var(--shell-control-radius, 6px); background: var(--hover-bg); }
@@ -111,11 +111,7 @@ export const VIEWS_CSS = `
 .poly-place-meta { grid-column: 1 / -1; min-width: 0; color: var(--text-tertiary, var(--text-secondary)); font-size: var(--smaller-font-size); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .poly-open { color: var(--tint-green-text, var(--text-secondary)); }
 .poly-closed { color: var(--text-secondary); }
-/* The page's first bar names the place (or the campus) only; day, meal and filters live in the sidebar. */
-.poly-page-title { flex: 1; min-width: 0; margin: 0; color: var(--title-color); font-size: var(--normal-font-size, 1rem); font-weight: 600; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.poly-page-head .poly-bar-balance { width: var(--shell-control-toolbar, 24px); flex-shrink: 0; }
-.poly-page-head .poly-bar-balance.double { width: calc(var(--shell-control-toolbar, 24px) * 2 + 8px); }
-/* A place's facts: a fixed, centred second bar (37px + 1px line) that never scrolls or wraps; the location gives way first. */
+/* A place's facts: a fixed, centred bar below the header (37px + 1px line) that never scrolls or wraps; the location gives way first. */
 .poly-page .poly-bar.poly-facts { padding: 0; overflow: hidden; }
 .poly-facts-inner { display: flex; align-items: center; justify-content: center; gap: 14px; width: 100%; padding: 0 24px; box-sizing: border-box; overflow: hidden; white-space: nowrap; color: var(--text-secondary); font-size: var(--small-font-size); }
 .poly-facts-inner > span { flex-shrink: 0; }
@@ -243,13 +239,14 @@ type State<T> = { data: T | null; error: string; loading: boolean }
 type Day = { date: string; service: Service }
 const NO_WEEKS: ReadonlyMap<string, State<Location>> = new Map()
 
-export function registerPolyViews(api: ValleyPluginApi, { t }: { t: (key: string) => string }) {
+export function createPolyViews(api: ValleyPluginApi, { t }: { t: (key: string) => string }) {
   const React = api.React
   const h = React.createElement
   type Node = ReturnType<typeof h>
 
   const skeleton = createSkeletons(React)
   const { Icon, useSettings, useRefresh, useVisible, useActiveInstance } = createKit(api)
+  const useBar = createHeader(api)
   const problem = errorText(t, 'error')
   const strings = (value: unknown): string[] => Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
   const menusLabel = (count: number) => count === 1 ? t('menus.one') : fill(t('menus.other'), { count })
@@ -707,7 +704,7 @@ export function registerPolyViews(api: ValleyPluginApi, { t }: { t: (key: string
   /** The page's scrolling body below its fixed bars. */
   const scroll = (...children: (Node | null)[]): Node => h('div', { className: 'poly-list' }, h('div', { className: 'poly-page-inner' }, ...children))
 
-  /** One place's page: a fixed bar with its location and hours, then its menus as cards; its name stands in the page's first bar. */
+  /** One place's page: a fixed bar with its location and hours, then its menus as cards; its name stands in the header. */
   function PlaceBody({ place, preferences, revision, onTitle, onLocation, onWaiting }: { place: NonNullable<ReturnType<typeof placeOf>>; preferences: Preferences; revision: number; onTitle: (title: string) => void; onLocation: (location: Location | null) => void; onWaiting: (waiting: boolean) => void }): Node {
     const monday = mondayOf(preferences.date)
     const eth = useEthWeek(preferences, revision, place.source === 'eth')
@@ -748,22 +745,25 @@ export function registerPolyViews(api: ValleyPluginApi, { t }: { t: (key: string
       h('div', { className: 'poly-credit' }, t(active === 'uzh' ? 'credit.uzh' : active === 'favorites' ? 'credit.both' : 'credit.eth')))
   }
 
-  function MenuPage({ instanceId }: { instanceId?: string }): Node {
+  function MenuPage({ instanceId, page }: PageProps): Node {
     const preferences = usePreferences()
     const { revision, refreshing, refresh } = useRefresh()
-    const place = placeOf(instanceId)
+    const place = placeOf(page)
     const [title, setTitle] = React.useState(() => place ? names.get(place.id) ?? '' : '')
     const [location, setLocation] = React.useState<Location | null>(null)
     const [waiting, setWaiting] = React.useState(Boolean(place))
     // A place's tab keeps its name until this page knows it; only a place that could not be read falls back to the feature's.
     const tabTitle = place ? title || (waiting ? '' : t('menu.title')) : t('menu.title')
     React.useEffect(() => { if (tabTitle) titleTab(api, tabTitle, instanceId) }, [instanceId, tabTitle])
+    const starred = location ? preferences.favorites.includes(location.id) : false
+    useBar(instanceId, {
+      ...(title ? { title } : {}),
+      actions: [
+        ...(place && location ? [{ id: 'star', label: fill(t(starred ? 'favorite.remove' : 'favorite.add'), { name: location!.name }), icon: iconVisual(STAR, starred), pressed: starred }] : []),
+        refreshAction(t('refresh'), refreshing)
+      ]
+    }, id => { if (id !== 'star') refresh(); else if (location) toggleFavorite(preferences, location.id) })
     return h('div', { className: 'poly-page' },
-      h('div', { className: 'poly-bar poly-page-head' },
-        h('span', { className: `poly-bar-balance${place ? ' double' : ''}`, 'aria-hidden': true }),
-        h('h1', { className: 'poly-page-title' }, title || (waiting ? skeleton.bar(160, { height: 14, className: 'poly-skel-in' }) : '')),
-        place && location ? h(Star, { location, preferences }) : place ? h('span', { className: 'poly-bar-balance', 'aria-hidden': true }) : null,
-        h('button', { type: 'button', className: `poly-icon-btn${refreshing ? ' spinning' : ''}`, title: t('refresh'), 'aria-label': t('refresh'), onClick: refresh }, h(Icon, { shapes: REFRESH }))),
       place ? h(PlaceBody, { place, preferences, revision, onTitle: setTitle, onLocation: setLocation, onWaiting: setWaiting }) : h(OverviewBody, { preferences, revision, refresh, onTitle: setTitle }))
   }
 
@@ -821,18 +821,19 @@ export function registerPolyViews(api: ValleyPluginApi, { t }: { t: (key: string
   }
 
   /** The Properties Info tab: the facts of whatever Poly page is open (the same choice as `Page`). */
-  const Info = ({ instanceId }: InfoProps): Node => {
-    if (isElinkInstance(instanceId)) return h(elink.ElinkInfo, null)
-    if (isCampusInstance(instanceId)) return h(CampusInfo, null)
-    if (isNewsInstance(instanceId)) return h(news.NewsInfo, { instanceId })
-    if (isPolyboxInstance(instanceId)) return h(polybox.PolyboxInfo, { instanceId })
-    const place = placeOf(instanceId)
+  const Info = ({ page }: InfoProps): Node => {
+    if (isElinkInstance(page)) return h(elink.ElinkInfo, null)
+    if (isCampusInstance(page)) return h(CampusInfo, null)
+    if (isNewsInstance(page)) return h(news.NewsInfo, { page })
+    if (isPolyboxInstance(page)) return h(polybox.PolyboxInfo, { page })
+    const place = placeOf(page)
     return place ? h(PlaceInfo, { place }) : h(MenuInfo, null)
   }
 
-  api.registerView('poly.panel', Panel)
-  /** The page: the eLink timetable for instance `elink`, the campus map for a `campus` (or 2.0.0's `city`) instance, ETH News for `news` or `news:<article>`, the Polybox table for `polybox`, else the menu plan. */
-  const Page = (props: { instanceId?: string }): Node => isElinkInstance(props.instanceId) ? h(elink.ElinkPage, props) : isCampusInstance(props.instanceId) ? h(CampusPage, null) : isNewsInstance(props.instanceId) ? h(news.NewsPage, props) : isPolyboxInstance(props.instanceId) ? h(polybox.PolyboxPage, props) : h(MenuPage, { key: props.instanceId ?? '', ...props })
-  api.registerView('poly.page', Page)
-  return { Info, polybox: polybox.pages }
+  /** The page: the eLink timetable for `elink`, the campus map for `campus` (or 2.0.0's `city`), ETH News for `news` or `news:<article>`, the Polybox table for `polybox`, else the menu plan. */
+  const Page = (props: PageProps): Node => {
+    const { page } = props
+    return isElinkInstance(page) ? h(elink.ElinkPage, props) : isCampusInstance(page) ? h(CampusPage, null) : isNewsInstance(page) ? h(news.NewsPage, props) : isPolyboxInstance(page) ? h(polybox.PolyboxPage, props) : h(MenuPage, { key: page, ...props })
+  }
+  return { Panel, Page, Info, polybox: polybox.pages }
 }

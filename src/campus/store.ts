@@ -1,6 +1,8 @@
 import { api } from '../city/runtime'
 import { wgs84ToLv95 } from '../city/geo'
 import { flyTo as cityFlyTo } from '../city/store'
+import { pageOf } from '../root'
+import { shownOf } from '../shown'
 import { buildingOf, type Building } from './data'
 import { LEVEL_ID, type Level, type Outline, type Room, type RoomQuery } from './services'
 import type { CampusCamera } from './mapIsland'
@@ -46,9 +48,9 @@ function subscribeCampus(listener: () => void): () => void {
 }
 export const useCampus = (): CampusState => api.React.useSyncExternalStore(subscribeCampus, getCampus)
 
-/** The saved selection: building code, floor and view (hidden settings `building`, `level`, `campusView`). */
+/** The shown selection: building code, floor and view (hidden settings `building`, `level`, `campusView`; see `src/shown.ts`). */
 export interface Selection { building: Building | null; level: string; view: CampusView }
-export function readSelection(settings: Record<string, unknown> = api.settings.get()): Selection {
+export function readSelection(settings: Record<string, unknown> = shownOf(api).read()): Selection {
   const building = buildingOf(settings.building)
   const level = typeof settings.level === 'string' && LEVEL_ID.test(settings.level) && building && settings.level.split('.')[1] === building.code ? settings.level : ''
   return { building, level, view: settings.campusView === '3d' ? '3d' : 'map' }
@@ -56,7 +58,7 @@ export function readSelection(settings: Record<string, unknown> = api.settings.g
 export function useSelection(): Selection {
   const React = api.React
   const [selection, setSelection] = React.useState(() => readSelection())
-  React.useEffect(() => api.settings.subscribe(() => setSelection(previous => {
+  React.useEffect(() => shownOf(api).subscribe(() => setSelection(previous => {
     const next = readSelection()
     return next.building === previous.building && next.level === previous.level && next.view === previous.view ? previous : next
   })), [])
@@ -100,7 +102,7 @@ export const isCampusInstance = (instanceId: string | undefined): boolean =>
 
 function campusTabIsActive(): boolean {
   const tab = api.getState().activePluginTab
-  return tab?.pluginId === api.pluginId && isCampusInstance(tab.instanceId)
+  return tab?.pluginId === api.pluginId && isCampusInstance(pageOf(tab.instanceId))
 }
 
 export function openCampus(title: string, newTab = false): void {
@@ -112,9 +114,8 @@ export function openCampus(title: string, newTab = false): void {
  * and comes to the front when it is not; a click on the map or the 3D model only selects.
  */
 export function selectBuilding(code: string | null, title: string, frame = true): void {
-  if (code === (api.settings.get().building || null) && !frame) return
-  void api.settings.set('building', code ?? '')
-  void api.settings.set('level', '')
+  if (code === (shownOf(api).read().building || null) && !frame) return
+  shownOf(api).choose({ building: code ?? '', level: '' })
   updateCampus({ room: null, ...(frame ? { focus: state.focus + 1, focusOn: code } : {}) })
   if (frame && code && !campusTabIsActive()) openCampus(title)
 }
@@ -123,8 +124,7 @@ export function selectBuilding(code: string | null, title: string, frame = true)
 export function selectRoom(room: Room, title: string): void {
   const code = room.level.split('.')[1] ?? ''
   if (!LEVEL_ID.test(room.level) || !code) return
-  void api.settings.set('building', code)
-  void api.settings.set('level', room.level)
+  shownOf(api).choose({ building: code, level: room.level })
   updateCampus({ room, focus: state.focus + 1, focusOn: code })
   loadRooms(room.level)
   if (!campusTabIsActive()) openCampus(title)
@@ -145,8 +145,17 @@ export function searchRooms(query: RoomQuery): Promise<Room[]> {
 }
 
 export function selectLevel(level: string): void {
-  void api.settings.set('level', level)
+  shownOf(api).choose({ level })
   updateCampus({ room: null })
+  if (level) loadRooms(level)
+}
+
+/** Shows a building and floor again without saving them (Back and Forward); a picked room stays while its floor does. */
+export function showSelection(building: string, level: string): void {
+  const before = readSelection()
+  if ((before.building?.code ?? '') === building && before.level === level) return
+  shownOf(api).show({ building, level })
+  updateCampus({ room: state.room?.level === level ? state.room : null, ...((before.building?.code ?? '') === building ? {} : { focus: state.focus + 1, focusOn: building || null }) })
   if (level) loadRooms(level)
 }
 

@@ -1,4 +1,4 @@
-import { METADATA_PANEL_SEGMENT_V1, type ValleyPluginApi } from '@valley/plugin-sdk'
+import type { ValleyPluginApi } from '@valley/plugin-sdk'
 import { createSkeletons } from './skeleton'
 
 export const INFO_CSS = `
@@ -9,7 +9,7 @@ export const INFO_CSS = `
 
 /** One fact of the open page: its key, its label and what it says; a fact without a value is left out. */
 export type InfoRow = [key: string, label: string, value: unknown]
-export type InfoProps = { instanceId?: string }
+export type InfoProps = { page: string }
 
 /** Draws the Info tab's facts like the host's Info rows. */
 export function createInfo(api: ValleyPluginApi) {
@@ -27,18 +27,4 @@ export function createInfo(api: ValleyPluginApi) {
     note: (text: string): Node => h('p', { className: 'props-info-hint' }, text),
     link: (url: string, text: string): Node => h('a', { href: url, title: url, onClick: (event: MouseEvent) => { event.preventDefault(); void api.links.open(url) } }, text)
   }
-}
-
-/**
- * The Properties Info tab of every Poly page (2 Dec, on request): one tab whose facts are those of the open page. It stands
- * in for the host's Info (label `Info`), which keeps its Footer details picker above; the footer's items stay as they are.
- */
-export function registerInfo(api: ValleyPluginApi, Info: (props: InfoProps) => ReturnType<ValleyPluginApi['React']['createElement']>): () => void {
-  return api.interop.extensions.provide(METADATA_PANEL_SEGMENT_V1, {
-    id: 'poly.info', label: 'Info', labelKey: 'info.title', icon: 'info', pluginSurfaces: ['main_workspace'],
-    render: ctx => {
-      const instanceId = ctx.tab?.instanceId ?? ctx.subject?.instanceId
-      return api.React.createElement(Info, { key: instanceId ?? '', instanceId })
-    }
-  })
 }

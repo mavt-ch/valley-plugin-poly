@@ -13,11 +13,11 @@ export const SETTINGS_CSS = `
 `
 const DIETS: Diet[] = ['vegan', 'vegetarian', 'none']
 
-export function registerSettings(api: ValleyPluginApi, t: (key: string) => string) {
+export function createSettings(api: ValleyPluginApi, t: (key: string) => string) {
   const h = api.React.createElement
   const { useSettings } = createKit(api)
 
-  function Settings() {
+  return function Settings() {
     const { Section, Row, Toggle, SelectField, Segmented } = api.ui.settings
     const state = useSettings(() => {
       const settings = api.settings.get()
@@ -64,6 +64,4 @@ export function registerSettings(api: ValleyPluginApi, t: (key: string) => strin
         ...fields[mode])
     }))
   }
-
-  api.registerView('poly.settings', Settings)
 }

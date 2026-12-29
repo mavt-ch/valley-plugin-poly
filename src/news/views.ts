@@ -1,13 +1,16 @@
 /**
  * The News tab: ETH's four news feeds (ETH News, Zukunftsblog, Globe, Media releases) as tags in the
- * sidebar, then the chosen feed's articles drawn like Email's message list; the page (`poly.page`, instance
+ * sidebar, then the chosen feed's articles drawn like Email's message list; the page (instance
  * `news`) shows the feed as picture cards, and instance `news:<article address>` reads one article in
  * Valley (title, lead, picture, text, boxes, quotes, videos and link lists), never an embedded website.
  * The feed is shared by both through the hidden `newsFeed` setting; the language follows Valley's (de, else en).
  */
 import type { ValleyPluginApi } from '@valley/plugin-sdk'
-import { createInfo } from '../info'
-import { CLOSE, OPEN, PEN, REFRESH, RIGHT, SEARCH, TAB, collator, createKit, dateFormat, errorText, fill, type Shapes } from '../kit'
+import { createHeader, refreshAction } from '../header'
+import { createInfo, type InfoProps } from '../info'
+import { CLOSE, OPEN, PEN, REFRESH, RIGHT, SEARCH, TAB, collator, createKit, dateFormat, errorText, fill, iconVisual, type Shapes } from '../kit'
+import type { PageProps } from '../root'
+import { shownOf } from '../shown'
 import { titleTab } from '../titles'
 import { paletteCssContrast, paletteCssValue } from '@valley/plugin-sdk/palette'
 import { NEWS_FEEDS, NEWS_INSTANCE, articleInstance, articleOf, isArticleUrl, isSaved, newsSourceOf, savedArticle, savedEntry, savedOf, withSaved, withoutSaved, type Block, type Inline, type NewsArticle, type NewsEntry, type NewsFeed, type NewsSource, type Picture, type SavedArticle } from './model'
@@ -70,8 +73,6 @@ export const NEWS_CSS = `
 .news-unsave:hover { background: var(--hover-bg); }
 .news-unsave svg { width: 15px; height: 15px; }
 .news-unsave:focus-visible { outline: 2px solid var(--accent-color); outline-offset: -2px; }
-.poly-icon-btn.news-save.on { color: var(--accent-color); }
-.poly-page-head .poly-bar-balance.triple { width: calc(var(--shell-control-toolbar, 24px) * 3 + 16px); }
 /* The tag view: every tag of the feed as chips in place of the list; chosen ones in the accent tint. */
 .news-tag-view { padding: 10px 12px 4px; }
 .news-tag-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; color: var(--text-secondary); font-size: var(--small-font-size); }
@@ -196,6 +197,7 @@ export function createNewsViews(api: ValleyPluginApi, t: (key: string) => string
   type State<T> = { data: T | null; error: string; loading: boolean }
 
   const { Icon, useSettings, useRefresh, useVisible, useActiveInstance } = createKit(api)
+  const useBar = createHeader(api)
   const problem = errorText(t, 'news.error')
   const language = (): 'de' | 'en' => (api.ui.language() || 'en').toLowerCase().startsWith('de') ? 'de' : 'en'
   const locale = () => api.ui.language() || 'en'
@@ -214,7 +216,7 @@ export function createNewsViews(api: ValleyPluginApi, t: (key: string) => string
   const longDate = (iso: string) => localeDate(iso, locale(), { day: 'numeric', month: 'long', year: 'numeric' })
 
   const usePreferences = () => useSettings(() => {
-    const settings = api.settings.get()
+    const settings = shownOf(api).read()
     return { source: newsSourceOf(settings.newsFeed), tags: newsTagsOf(settings.newsTags), saved: savedOf(settings.newsSaved), language: language() }
   })
   /** Adds or removes one tag of the sidebar's filter (hidden `newsTags` setting, shared by every surface). */
@@ -367,7 +369,7 @@ export function createNewsViews(api: ValleyPluginApi, t: (key: string) => string
       return h('button', {
         key: feed, type: 'button', className: `poly-tile${feed === chosen ? ' active' : ''}`, 'aria-pressed': feed === chosen, 'data-feed': feed, title, 'aria-label': title,
         style: { '--poly-tile-color': paletteCssValue(FEED_COLORS[feed]), '--poly-tile-on': paletteCssContrast(FEED_COLORS[feed]) } as Record<string, string>,
-        onClick: () => void api.settings.set('newsFeed', feed)
+        onClick: () => shownOf(api).choose({ newsFeed: feed })
       },
       h('span', { className: 'poly-tile-icon' }, h(Icon, { shapes: FEED_ICONS[feed] })),
       h('span', null, t(`news.tag.${feed}`)))
@@ -412,7 +414,7 @@ export function createNewsViews(api: ValleyPluginApi, t: (key: string) => string
     return h('button', {
       type: 'button', className: `poly-icon-btn${open ? ' saved-on' : ''}`, title: label, 'aria-label': label, 'aria-pressed': open, 'data-feed': 'saved',
       style: { '--news-saved-color': paletteCssValue(SAVED_COLOR) } as Record<string, string>,
-      onClick: () => void api.settings.set('newsFeed', open ? 'news' : 'saved')
+      onClick: () => shownOf(api).choose({ newsFeed: open ? 'news' : 'saved' })
     }, h(Icon, { shapes: BOOKMARK_ICON }))
   }
 
@@ -519,13 +521,7 @@ export function createNewsViews(api: ValleyPluginApi, t: (key: string) => string
         h('span', { className: 'news-card-image' }), h('span', { className: 'news-card-body' }, h('span', { className: 'news-bar date' }), h('span', { className: 'news-bar title' }), h('span', { className: 'news-bar text' })))))
   }
 
-  const PageHead = ({ title, actions }: { title: string; actions: Node[] }): Node => h('div', { className: 'poly-bar poly-page-head' },
-    h('span', { className: `poly-bar-balance${actions.length > 2 ? ' triple' : actions.length > 1 ? ' double' : ''}`, 'aria-hidden': true }),
-    h('h1', { className: 'poly-page-title' }, title),
-    ...actions)
-  const refreshButton = (refreshing: boolean, refresh: () => void) => h('button', { key: 'refresh', type: 'button', className: `poly-icon-btn${refreshing ? ' spinning' : ''}`, title: t('refresh'), 'aria-label': t('refresh'), onClick: refresh }, h(Icon, { shapes: REFRESH }))
-
-  /** The chosen feed's articles as cards; its name stands in the first bar, the sidebar picks the feed. */
+  /** The chosen feed's articles as cards; its name stands in the header, the sidebar picks the feed. */
   function FeedPage({ instanceId }: { instanceId?: string }): Node {
     const { source, tags, saved, language: lang } = usePreferences()
     const { revision, refreshing, refresh } = useRefresh()
@@ -537,8 +533,8 @@ export function createNewsViews(api: ValleyPluginApi, t: (key: string) => string
       : !state.data ? h(CardPlaceholders, null)
       : !state.data.length ? h('div', { className: 'poly-note' }, t(source === 'saved' ? 'news.saved.empty' : 'news.empty'))
       : h('div', { className: 'news-cards news-appear' }, state.data.map(entry => h(Card, { key: entry.id, entry, active: open === articleInstance(entry.url), revision, chosen: tags, stored: source === 'saved' ? pictures.get(entry.url) : undefined })))
+    useBar(instanceId, { title: source === 'saved' ? t('news.saved.title') : feedTitle(source), actions: [refreshAction(t('refresh'), refreshing)] }, refresh)
     return h('div', { className: 'poly-page' },
-      h(PageHead, { title: source === 'saved' ? t('news.saved.title') : feedTitle(source), actions: [refreshButton(refreshing, refresh)] }),
       h('div', { className: 'poly-list' }, h('div', { className: 'poly-page-inner' }, content, h('div', { className: 'poly-credit' }, t('news.credit')))))
   }
 
@@ -591,7 +587,7 @@ export function createNewsViews(api: ValleyPluginApi, t: (key: string) => string
     }))
   }
 
-  /** One article read in Valley: its first bar names ETH News and opens the original page; the text below scrolls. */
+  /** One article read in Valley: its header names ETH News, saves it and opens the original page; the text below scrolls. */
   function ArticlePage({ instanceId, url }: { instanceId?: string; url: string }): Node {
     const { revision, refreshing, refresh } = useRefresh()
     const { tags, saved } = usePreferences()
@@ -605,10 +601,15 @@ export function createNewsViews(api: ValleyPluginApi, t: (key: string) => string
     const head = article ?? (entry ? { title: entry.title, lead: entry.summary, date: entry.published, author: entry.author, topics: entry.topics, picture: null } : null)
     React.useEffect(() => { if (head?.title || state.error) titleTab(api, head?.title || t('news.title'), instanceId) }, [instanceId, head?.title, state.error, api.ui.language()])
     const on = isSaved(saved, url)
-    const saveLabel = t(on ? 'news.saved.remove' : 'news.saved.add')
-    // Saving needs a title: the feed's entry, or the page once read.
-    const bookmark = h('button', { key: 'save', type: 'button', className: `poly-icon-btn news-save${on ? ' on' : ''}`, title: saveLabel, 'aria-label': saveLabel, 'aria-pressed': on, disabled: !on && !head, onClick: () => toggleSaved(url) }, h(Icon, { shapes: BOOKMARK_ICON, filled: on }))
-    const website = h('button', { key: 'website', type: 'button', className: 'poly-icon-btn', title: t('news.openWebsite'), 'aria-label': t('news.openWebsite'), onClick: () => void api.links.open(url) }, h(Icon, { shapes: OPEN }))
+    useBar(instanceId, {
+      title: t('news.title'),
+      actions: [
+        // Saving needs a title: the feed's entry, or the page once read.
+        { id: 'save', label: t(on ? 'news.saved.remove' : 'news.saved.add'), icon: iconVisual(BOOKMARK_ICON, on), pressed: on, disabled: !on && !head },
+        { id: 'website', label: t('news.openWebsite'), icon: iconVisual(OPEN) },
+        refreshAction(t('refresh'), refreshing)
+      ]
+    }, id => { if (id === 'save') toggleSaved(url); else if (id === 'website') void api.links.open(url); else refresh() })
     const content = !head && state.error ? h('div', { className: 'poly-note error', role: 'alert' }, state.error)
       : !head ? (late ? h('div', { className: 'news-article', 'aria-busy': true, 'aria-label': t('news.loading') }, h('div', { className: 'news-placeholder' }, h('span', { className: 'news-bar heading' }), h('span', { className: 'news-bar text' }), h('span', { className: 'news-bar text' }), h('span', { className: 'news-bar short' }))) : null)
       : h('article', { className: 'news-article', lang: /^https:\/\/ethz\.ch\/de\//.test(url) ? 'de' : 'en', 'aria-busy': article ? undefined : true },
@@ -624,14 +625,12 @@ export function createNewsViews(api: ValleyPluginApi, t: (key: string) => string
               h('a', { className: 'news-inline-link', href: url, onClick: (event: MouseEvent) => { event.preventDefault(); void api.links.open(url) } }, new URL(url).host)))
           : h(React.Fragment, null, h('div', { className: 'news-figure' }, h('div', { className: 'news-figure-frame empty' })),
             late ? h('div', { className: 'news-placeholder', role: 'status', 'aria-label': t('news.loading') }, ...['text', 'text', 'text', 'short', 'text', 'text', 'short'].map((kind, index) => h('span', { key: index, className: `news-bar ${kind}` }))) : null))
-    return h('div', { className: 'poly-page' },
-      h(PageHead, { title: t('news.title'), actions: [bookmark, website, refreshButton(refreshing, refresh)] }),
-      h('div', { className: 'poly-list' }, content))
+    return h('div', { className: 'poly-page' }, h('div', { className: 'poly-list' }, content))
   }
 
-  /** The page for a `news` instance (the feed) or a `news:<address>` instance (one article). */
-  function NewsPage({ instanceId }: { instanceId?: string }): Node {
-    const url = articleOf(instanceId)
+  /** The page for `news` (the feed) or `news:<address>` (one article). */
+  function NewsPage({ instanceId, page }: PageProps): Node {
+    const url = articleOf(page)
     return url ? h(ArticlePage, { instanceId, url, key: url }) : h(FeedPage, { instanceId })
   }
 
@@ -671,8 +670,8 @@ export function createNewsViews(api: ValleyPluginApi, t: (key: string) => string
     ])
   }
 
-  function NewsInfo({ instanceId }: { instanceId?: string }): Node {
-    const url = articleOf(instanceId)
+  function NewsInfo({ page }: InfoProps): Node {
+    const url = articleOf(page)
     return url ? h(ArticleInfo, { url, key: url }) : h(FeedInfo, null)
   }
 

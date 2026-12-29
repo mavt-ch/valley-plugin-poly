@@ -198,7 +198,7 @@ export function registerPolybox(api: PluginBackendApi): () => Promise<void> {
   }
   /**
    * The realm-relative path of a kept file, for the host's open-with-default-app and reveal actions: the grant's absolute
-   * path ends in `<config folder>/plugins/data/poly/polybox`, so the config folder's name comes from it (no realm access needed).
+   * path ends in `<config folder>/plugins/data/mavt.poly/polybox`, so the config folder's name comes from it (no realm access needed).
    */
   const realmRelative = (grantPath: string, target: string) => {
     const root = grantPath.replace(/\/+$/, '')

@@ -1,25 +1,58 @@
-import type { ValleyPluginApi, ValleyPluginModule } from '@valley/plugin-sdk'
-import { VIEWS_CSS, registerPolyViews } from './views'
-import { initRuntime } from './city/runtime'
+import type { PluginPageViewProps, PluginSegmentViewProps, ValleyPluginApi, ValleyPluginModule } from '@valley/plugin-sdk'
+import { VIEWS_CSS, createPolyViews } from './views'
+import { React, initRuntime } from './city/runtime'
 import { initLocalization } from './city/localization'
 import { injectStyles } from './city/styles'
 import { readSettings } from './city/store'
-import { registerFooter } from './city/footer'
+import { CityProperties } from './city/Panel'
 import { openCampus } from './campus/store'
 import { CAMPUS_CSS } from './campus/styles'
-import { registerCampusProperties } from './campus/properties'
+import { BuildingProperties } from './campus/properties'
 import { ELINK_CSS } from './elink/views'
 import { NEWS_CSS } from './news/views'
 import { POLYBOX_CSS } from './polybox/views'
-import { INFO_CSS, registerInfo } from './info'
+import { INFO_CSS } from './info'
 import { registerPages } from './pages'
+import { pageOf, subscribeRoot } from './root'
 import { SKELETON_CSS } from './skeleton'
-import { SETTINGS_CSS, registerSettings } from './settings'
+import { SETTINGS_CSS, createSettings } from './settings'
 import en from '../locales/en.json'
 import de from '../locales/de.json'
 import es from '../locales/es.json'
 import fr from '../locales/fr.json'
 import zh from '../locales/zh-CN.json'
+
+let valley: ValleyPluginApi
+let views: ReturnType<typeof createPolyViews>
+let Settings: ReturnType<typeof createSettings>
+let pages: ReturnType<typeof registerPages>
+const t = (key: string) => { const result = valley.ui.t(key); return result === key ? (en as Record<string, string>)[key] ?? key : result }
+
+/** The page a tab shows; one without an instance can turn to another page. */
+function usePage(instanceId: string | undefined): string {
+  const [, setTick] = React.useState(0)
+  React.useEffect(() => subscribeRoot(() => setTick(value => value + 1)), [])
+  return pageOf(instanceId)
+}
+
+/** The views `ui.views` in config.json names. */
+export function PanelView() { return <views.Panel /> }
+export function PageView({ instanceId, surfaceId }: PluginPageViewProps) {
+  const page = usePage(instanceId)
+  React.useEffect(() => pages.publish(instanceId, surfaceId), [instanceId, surfaceId])
+  return <views.Page instanceId={instanceId} page={page} />
+}
+export function SettingsView() { return <Settings /> }
+/** Poly's Info tab in Properties (2 Dec, on request): the facts of the open page, in place of Valley's own Info. */
+export function InfoView({ subject }: PluginSegmentViewProps) {
+  const page = usePage(subject.tab?.instanceId ?? subject.subject?.instanceId)
+  return <views.Info key={page} page={page} />
+}
+export function BuildingView() { return <BuildingProperties /> }
+export function CityView() { return <CityProperties /> }
+
+/** The command `open`. */
+export function openCommand(): { shown: boolean } { openCampus(t('campusMap.title')); return { shown: true } }
 
 /**
  * Poly: ETH and UZH in Valley. One left-sidebar panel (Icon Rail) with five tabs: the eLink shuttle,
@@ -29,8 +62,8 @@ import zh from '../locales/zh-CN.json'
  * feed, with `news:<article>` one article and with `polybox` the table of subjects and Polybox links.
  */
 export function register(api: ValleyPluginApi) {
+  valley = api
   const offCatalogs = api.ui.registerCatalogs({ en, de, es, fr, 'zh-CN': zh })
-  const t = (key: string) => { const result = api.ui.t(key); return result === key ? (en as Record<string, string>)[key] ?? key : result }
   initRuntime(api)
   initLocalization(api)
   const disposeCityStyles = injectStyles()
@@ -41,25 +74,11 @@ export function register(api: ValleyPluginApi) {
   document.head.appendChild(style)
   readSettings()
   const offSettings = api.settings.subscribe(readSettings)
-  const { Info, polybox } = registerPolyViews(api, { t })
-  registerSettings(api, t)
-  const offPages = registerPages(api, t, polybox)
-  const offFooter = registerFooter(api)
-  const offInfo = registerInfo(api, Info)
-  const offProperties = registerCampusProperties(api)
-  const shown = { type: 'object', additionalProperties: false, required: ['shown'], properties: { shown: { type: 'boolean' } } }
-  const offCommands = [
-    api.commands.register<void, { shown: boolean }>({
-      id: 'open', label: 'Open the campus map', labelKey: 'campusMap.command.open', sideEffect: 'read', outputSchema: shown,
-      run: () => { openCampus(t('campusMap.title')); return { shown: true } },
-    }),
-  ]
+  views = createPolyViews(api, { t })
+  Settings = createSettings(api, t)
+  pages = registerPages(api, t, views.polybox)
   return () => {
-    for (const off of offCommands) off()
-    offFooter()
-    offPages()
-    offInfo()
-    offProperties()
+    pages.off()
     offSettings()
     offCatalogs()
     disposeCityStyles()

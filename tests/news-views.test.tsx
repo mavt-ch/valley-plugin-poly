@@ -4,6 +4,8 @@ import { createMockValleyApi } from '@valley/plugin-testkit'
 import { createNewsViews, isRecent, newsTagsOf, searchEntries, tagCounts, withTags } from '../src/news/views'
 import { articleInstance, parseArticle, parseFeed, savedArticle, type SavedArticle } from '../src/news/model'
 import { ARTICLE_HTML, ARTICLE_URL, FEED, OLD_URL, SECOND_URL } from './news-fixtures'
+import { barOf } from '../src/header'
+import { action, actionIds, fillOf, press } from './header'
 import en from '../locales/en.json'
 
 const t = (key: string) => (en as Record<string, string>)[key] ?? key
@@ -36,7 +38,7 @@ function harness(view: 'panel' | 'page', instanceId?: string, settings: Record<s
   api.ui.openMenu = vi.fn(async (items: { id?: string; label?: string }[]) => { menus.push(items); return menuChoice }) as unknown as typeof api.ui.openMenu
   const choose = (id: string | null) => { menuChoice = id }
   const views = createNewsViews(api, t)
-  const { container } = render(api.React.createElement(view === 'panel' ? views.NewsPanelBody : views.NewsPage, { instanceId }))
+  const { container } = render(view === 'panel' ? api.React.createElement(views.NewsPanelBody) : api.React.createElement(views.NewsPage, { instanceId, page: instanceId ?? 'news' }))
   return { calls, settings, openMainTab, open, container, api, views, menus, choose }
 }
 
@@ -80,7 +82,8 @@ describe('ETH News views', () => {
   it('shows the feed page as cards whose pictures come from each article', async () => {
     const { container, calls } = harness('page', 'news')
     await settle()
-    expect(container.querySelector('.poly-page-title')?.textContent).toBe('ETH News')
+    expect(barOf('news').title).toBe('ETH News')
+    expect(actionIds('news')).toEqual(['refresh'])
     const cards = container.querySelectorAll('.news-card')
     expect(cards).toHaveLength(3)
     expect(calls.some(([name, input]) => name === 'news.article' && input.url === ARTICLE_URL)).toBe(true)
@@ -105,7 +108,8 @@ describe('ETH News views', () => {
     expect(open).toHaveBeenLastCalledWith('https://example.org/report.pdf')
     fireEvent.click(article.querySelector('.news-video')!)
     expect(open).toHaveBeenLastCalledWith('https://www.youtube.com/watch?v=AbCdEf12345')
-    fireEvent.click(container.querySelector('.poly-page-head [aria-label="Open on ethz.ch"]')!)
+    expect(action('website', articleInstance(ARTICLE_URL))?.label).toBe('Open on ethz.ch')
+    await press('website', articleInstance(ARTICLE_URL))
     expect(open).toHaveBeenLastCalledWith(ARTICLE_URL)
   })
 
@@ -122,7 +126,7 @@ describe('ETH News views', () => {
     api.backend.call = vi.fn((name: string, input: Record<string, unknown>) => name === 'news.article' && input.url === ARTICLE_URL
       ? new Promise(resolve => { release = () => resolve(parseArticle(ARTICLE_HTML, ARTICLE_URL)) })
       : call(name, input)) as unknown as typeof api.backend.call
-    const page = render(api.React.createElement(views.NewsPage, { instanceId: articleInstance(ARTICLE_URL) })).container
+    const page = render(api.React.createElement(views.NewsPage, { instanceId: articleInstance(ARTICLE_URL), page: articleInstance(ARTICLE_URL) })).container
     expect(page.querySelector('.news-title')?.textContent).toBe('A quieter wind tunnel for the Hönggerberg\'s labs')
     expect(page.querySelector('.news-lead')?.textContent).toBe('Engineers rebuilt a test hall so that "quiet" measurements need no night shifts.')
     expect(page.textContent).not.toContain('Loading')
@@ -132,7 +136,7 @@ describe('ETH News views', () => {
     expect(page.querySelector('.news-appear h2')?.textContent).toBe('In brief')
     // The prefetched article opens from memory: no second read.
     const before = (api.backend.call as unknown as { mock: { calls: unknown[] } }).mock.calls.length
-    const again = render(api.React.createElement(views.NewsPage, { instanceId: articleInstance(SECOND_URL) })).container
+    const again = render(api.React.createElement(views.NewsPage, { instanceId: articleInstance(SECOND_URL), page: articleInstance(SECOND_URL) })).container
     expect(again.querySelector('.news-appear')).not.toBeNull()
     expect((api.backend.call as unknown as { mock: { calls: [string, Record<string, unknown>][] } }).mock.calls.slice(before).some(([name]) => name === 'news.article')).toBe(false)
   })
@@ -201,22 +205,21 @@ describe('ETH News views', () => {
       { url: GONE_URL, title: 'A story the feed no longer lists', summary: 'Kept without the network.', published: '2024-01-10T08:00:00Z', author: 'Jane Example', topics: ['Archive', 'Research'], picture: PICTURE, savedAt: '2026-11-27T11:00:00.000Z' }
     ]
 
-    it('saves and removes an article with the bookmark on its page\'s bar', async () => {
-      const { container, settings } = harness('page', articleInstance(ARTICLE_URL))
+    it('saves and removes an article with the bookmark in its page\'s header', async () => {
+      const instance = articleInstance(ARTICLE_URL)
+      const { settings } = harness('page', instance)
       await settle()
-      const button = () => container.querySelector('.poly-page-head .news-save')!
-      expect(button().getAttribute('aria-label')).toBe('Save')
-      expect(button().getAttribute('aria-pressed')).toBe('false')
-      expect(button().querySelector('svg')?.getAttribute('fill')).toBe('none')
-      expect(container.querySelector('.poly-page-head .poly-bar-balance')?.className).toContain('triple')
-      fireEvent.click(button())
+      expect(barOf(instance).title).toBe('ETH News')
+      expect(actionIds(instance)).toEqual(['save', 'website', 'refresh'])
+      expect(action('save', instance)).toMatchObject({ label: 'Save', pressed: false, disabled: false })
+      expect(fillOf('save', instance)).toBe('none')
+      await press('save', instance)
       await settle()
       const article = parseArticle(ARTICLE_HTML, ARTICLE_URL)!
       expect(settings.newsSaved).toEqual([{ url: ARTICLE_URL, title: article.title, summary: article.lead, published: article.date, author: article.author, topics: article.topics, picture: article.picture!.src, savedAt: '2026-11-27T12:00:00.000Z' }])
-      expect(button().getAttribute('aria-pressed')).toBe('true')
-      expect(button().getAttribute('aria-label')).toBe('Remove from Saved')
-      expect(button().querySelector('svg')?.getAttribute('fill')).toBe('currentColor')
-      fireEvent.click(button())
+      expect(action('save', instance)).toMatchObject({ label: 'Remove from Saved', pressed: true })
+      expect(fillOf('save', instance)).toBe('black')
+      await press('save', instance)
       await settle()
       expect(settings.newsSaved).toEqual([])
     })
@@ -286,7 +289,7 @@ describe('ETH News views', () => {
     it('shows the folder as picture cards on the page, the pictures from what was saved', async () => {
       const { container, calls } = harness('page', 'news', { newsFeed: 'saved', newsSaved: savedList() })
       await settle()
-      expect(container.querySelector('.poly-page-title')?.textContent).toBe('Saved')
+      expect(barOf('news').title).toBe('Saved')
       const cards = [...container.querySelectorAll('.news-card')]
       expect(cards.map(card => card.getAttribute('data-article'))).toEqual([GONE_URL, SECOND_URL])
       expect(calls.some(([name, input]) => name === 'image' && input.url === PICTURE)).toBe(true)
@@ -299,7 +302,7 @@ describe('ETH News views', () => {
     it('opens a saved article at once from what was saved', async () => {
       const { container } = harness('page', articleInstance(OLD_URL), { newsSaved: [{ ...savedList()[1], url: OLD_URL, title: 'Saved title' }] })
       expect(container.querySelector('.news-title')?.textContent).toBe('Saved title')
-      expect(container.querySelector('.news-save')?.getAttribute('aria-pressed')).toBe('true')
+      expect(action('save', articleInstance(OLD_URL))?.pressed).toBe(true)
       await settle()
     })
   })

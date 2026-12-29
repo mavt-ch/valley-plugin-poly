@@ -289,7 +289,6 @@
   "polybox.items": "Items",
   "polybox.preview.loading": "Loading the preview…",
   "polybox.preview.load": "Load preview ({size})",
-  "polybox.path": "Folder",
   "polybox.error.networkError": "Polybox could not be read. Check the connection; right after a Valley update, restart Valley.",
   "polybox.error.serviceError": "Polybox answered with an error.",
   "polybox.error.notFound": "This share or folder no longer exists.",
