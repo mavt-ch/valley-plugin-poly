@@ -1,10 +1,11 @@
 import { MENU_INSTANCE } from './model'
 
-/**
- * A tab without an instance shows any Poly page: Valley opens a saved bookmark in such a tab and hands it the page in the
- * bookmark's state. Until then it is the menu plan.
- */
 export type PageProps = { instanceId?: string; page: string }
+
+/**
+ * The page of the tab without an instance, which can be any Poly page: Valley opens a saved bookmark in such a tab and
+ * hands it the page in the bookmark's state. Until then it is the menu plan.
+ */
 let root: string = MENU_INSTANCE
 const listeners = new Set<() => void>()
 
