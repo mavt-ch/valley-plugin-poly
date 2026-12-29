@@ -3,8 +3,12 @@ import { act, cleanup, render } from '@testing-library/react'
 import { createMockValleyApi } from '@valley/plugin-testkit'
 import { initRuntime } from '../src/city/runtime'
 import { resetCampus } from '../src/campus/store'
-import { BuildingView, CityView } from '../src/index'
+import type { ValleyPluginManifest } from '@valley/plugin-sdk/types'
+import * as plugin from '../src/index'
+import manifest from '../manifest.json'
 import config from '../config.json'
+
+const { BuildingView, CityView } = plugin
 
 afterEach(() => cleanup())
 
@@ -18,6 +22,19 @@ function harness(settings: Record<string, unknown>) {
   initRuntime(api)
   resetCampus()
 }
+
+it('opens the campus map when Valley runs its one command, and answers a read with the bare value', async () => {
+  const { api } = createMockValleyApi({ manifest: { ...manifest, ...config } as unknown as ValleyPluginManifest, declaredCommandModules: { ui: { ...plugin } } })
+  const opened = api.workspace.openMainTab = vi.fn()
+  const dispose = plugin.register(api)
+  const [{ id, outputSchema }, ...others] = config.ui.commands
+  expect([id, others]).toEqual(['open', []])
+  const answer = await api.commands.executeOwn(id, {})
+  expect(answer).toEqual({ ok: true, value: { shown: true } })
+  expect(Object.keys((answer as { value: object }).value)).toEqual(outputSchema.required)
+  expect(opened).toHaveBeenCalledWith(expect.objectContaining({ instanceId: 'campus' }))
+  dispose()
+})
 
 describe('Properties tabs', () => {
   it('exist only for the feature the sidebar is on, 3D city only in 3D', () => {

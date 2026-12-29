@@ -28,7 +28,7 @@
     "@types/three": "0.186.0",
     "@valley/plugin-sdk": "file:vendor/valley-plugin-sdk-9.3.0.tgz",
     "@valley/plugin-testkit": "file:vendor/valley-plugin-testkit-9.3.0.tgz",
-    "@valley/plugin-tools": "file:vendor/valley-plugin-tools-7.3.0.tgz",
+    "@valley/plugin-tools": "file:vendor/valley-plugin-tools-7.4.2.tgz",
     "earcut": "3.0.2",
     "esbuild": "0.28.0",
     "jsdom": "27.4.0",
