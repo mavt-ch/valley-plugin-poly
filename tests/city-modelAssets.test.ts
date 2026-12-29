@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -58,6 +59,17 @@ describe('packaged model assets', () => {
     const files = readdirSync(packaged, { recursive: true, encoding: 'utf8' }).filter(name => name.endsWith('.js'))
     expect(files.length).toBeGreaterThan(100)
     expect(files.filter(name => run.test(readFileSync(join(packaged, name), 'latin1')))).toEqual([])
+  })
+
+  it('hands over the bytes of 2.15.2 from the 24 files that are written with an escape', () => {
+    const packaged = join(process.cwd(), 'runtime', 'assets', 'model'), all = createHash('sha256')
+    const texts = readdirSync(packaged, { recursive: true, encoding: 'utf8' }).filter(name => name.endsWith('.js')).sort().map(name => readFileSync(join(packaged, name), 'latin1')).filter(text => text.includes('\\x'))
+    for (const text of texts) {
+      new Function(MODEL_CALLBACK, text)((path: string, base64: string) => { all.update(`${path} ${createHash('sha256').update(Buffer.from(base64, 'base64')).digest('hex')}\n`) })
+    }
+    expect(texts).toHaveLength(24)
+    // Taken from the files before the escape. A new city model changes it, a rebuild must not.
+    expect(all.digest('hex')).toBe('63a7d26eb2b4516ce00a6b7340c3e9dc4aa9a040b888a924779856cb75f503b7')
   })
 
   it('packs a converted model folder file by file', () => {
